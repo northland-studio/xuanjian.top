@@ -6,6 +6,7 @@ const express = require('express');
 const XLSX = require('xlsx');
 const logger = require('../lib/logger');
 const db = require('../database');
+const { authMiddleware } = require('../middleware/auth');
 const router = express.Router();
 
 // Date → 本地时间字符串（YYYY-MM-DD HH:MM:SS）
@@ -253,7 +254,8 @@ router.get('/overview', async (req, res) => {
 });
 
 // 导出 xlsx：贡献点总览表 + 账户余额公示（支持自选时间段，缺省本周）
-router.get('/export', async (req, res) => {
+// 安全约束：导出含全站成员余额明细，需登录后使用（看板本身仍可匿名查看）
+router.get('/export', authMiddleware, async (req, res) => {
     try {
         const { start, end } = req.query;
 

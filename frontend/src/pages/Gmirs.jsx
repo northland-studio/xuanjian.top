@@ -29,6 +29,7 @@ export default function Gmirs() {
   const [selectedId, setSelectedId] = useState(seededArchive ? seededArchive.user.id : null);
   const [archive, setArchive] = useState(seededArchive);
   const [archiveLoading, setArchiveLoading] = useState(false);
+  const [archiveError, setArchiveError] = useState('');
   const [exporting, setExporting] = useState('');
   const [exportProgress, setExportProgress] = useState(0);
   const [exportLabel, setExportLabel] = useState('');
@@ -58,11 +59,13 @@ export default function Gmirs() {
     if (!id) return;
     setSelectedId(id);
     setArchiveLoading(true);
+    setArchiveError('');
     try {
       const data = await api.get(`/api/gmirs/user/${id}`);
       setArchive(data.archive || null);
     } catch (e) {
       setArchive(null);
+      setArchiveError(e?.message || '加载失败');
     } finally {
       setArchiveLoading(false);
     }
@@ -212,11 +215,18 @@ export default function Gmirs() {
           {archiveLoading && <div className="card loading" style={{ padding: 40 }}><div className="spinner" />加载档案...</div>}
 
           {!archiveLoading && selectedId && !archive && (
-            <div className="card empty-state" style={{ padding: 40 }}><p>未找到该成员档案</p></div>
+            <div className="card empty-state" style={{ padding: 40 }}>
+              <p>{archiveError ? '成员档案需登录后查看（邮箱、贡献点明细、处分记录仅本人与管理员可见）' : '未找到该成员档案'}</p>
+            </div>
           )}
 
           {!archiveLoading && archive && (
             <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+              {archive.masked && (
+                <div style={{ padding: '10px 24px', background: 'rgba(0,74,173,0.08)', borderBottom: '1px solid var(--border)', color: 'var(--text-secondary)', fontSize: 13 }}>
+                  这是其他成员的公开档案：仅展示昵称、游戏 ID、代系与贡献点总额。邮箱、贡献点明细、处分记录与防伪验证码仅本人与管理员可见。
+                </div>
+              )}
               {/* 档案头 */}
               <div style={{ padding: 24, borderBottom: '1px solid var(--border)' }}>
                 <div className="flex" style={{ gap: 20, alignItems: 'flex-start', flexWrap: 'wrap' }}>
@@ -258,8 +268,8 @@ export default function Gmirs() {
                   {[
                     ['游戏ID', archive.user.game_id || '—'],
                     ['用户ID', archive.user.username || '—'],
-                    ['绑定邮箱', archive.user.email || '未绑定'],
-                    ['贡献点余额', `${fmtPoints(archive.user.contribution)} 点`],
+                    ['绑定邮箱', archive.masked ? '仅本人/管理员可见' : (archive.user.email || '未绑定')],
+                    ['贡献点余额', `${fmtPoints(archive.masked ? (archive.contribution?.balance ?? archive.user.contribution) : archive.user.contribution)} 点`],
                     ['代系', fmtGeneration(archive.user.generation)],
                     ['注册时间', formatDate(archive.user.created_at, false)]
                   ].map(([k, v]) => (
@@ -272,18 +282,25 @@ export default function Gmirs() {
 
                 <div className="flex" style={{ gap: 8, marginTop: 16, flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' }}>
                   <div className="flex" style={{ gap: 8, flexWrap: 'wrap' }}>
-                    <button className="btn btn-primary btn-sm" onClick={() => doExport('pdf')} disabled={!!exporting}>
-                      {exporting === 'pdf' ? '导出中...' : '导出 PDF'}
-                    </button>
-                    <button className="btn btn-secondary btn-sm" onClick={() => doExport('docx')} disabled={!!exporting}>
-                      {exporting === 'docx' ? '导出中...' : '导出 Word(DOCX)'}
-                    </button>
+                    {archive.masked ? null : (
+                      <>
+                        <button className="btn btn-primary btn-sm" onClick={() => doExport('pdf')} disabled={!!exporting}>
+                          {exporting === 'pdf' ? '导出中...' : '导出 PDF'}
+                        </button>
+                        <button className="btn btn-secondary btn-sm" onClick={() => doExport('docx')} disabled={!!exporting}>
+                          {exporting === 'docx' ? '导出中...' : '导出 Word(DOCX)'}
+                        </button>
+                      </>
+                    )}
                   </div>
-                  <span className="text-secondary" style={{ fontSize: 12 }}>验证码：<code style={{ fontSize: 13, fontWeight: 700, letterSpacing: 1 }}>{archive.verify_code}</code></span>
+                  {archive.verify_code ? (
+                    <span className="text-secondary" style={{ fontSize: 12 }}>验证码：<code style={{ fontSize: 13, fontWeight: 700, letterSpacing: 1 }}>{archive.verify_code}</code></span>
+                  ) : null}
                 </div>
               </div>
 
               {/* 处分记录 */}
+              {archive.masked ? null : (
               <div style={{ padding: 24, borderBottom: '1px solid var(--border)' }}>
                 <h3 className="panel-title">处分记录</h3>
                 {archive.discipline.length ? (
@@ -319,8 +336,10 @@ export default function Gmirs() {
                   <div className="empty-state" style={{ padding: 16 }}><p>暂无处分记录</p></div>
                 )}
               </div>
+              )}
 
-              {/* 贡献点明细（按类型分区段） */}
+              {/* 贡献点明细（按类型分区段；他人档案不下发） */}
+              {archive.masked ? null : (
               <div style={{ padding: 24 }}>
                 <h3 className="panel-title">贡献点明细</h3>
                 {sortGroups(archive.contribution?.groups).length === 0 ? (
@@ -358,6 +377,7 @@ export default function Gmirs() {
                   ))
                 )}
               </div>
+              )}
             </div>
           )}
         </div>

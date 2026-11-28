@@ -8,11 +8,18 @@ const { getLocalTimestamp } = require('../database');
 const { JWT_SECRET, authMiddleware } = require('../middleware/auth');
 const perms = require('../lib/permissions');
 const { sendVerificationCode, sendAbnormalLoginAlert } = require('../config/mail');
+const { checkPassword } = require('../lib/password-policy');
 const router = express.Router();
 
+// 账号维度登录失败阈值（15 分钟窗口内，达到即临时锁定；与 IP 限流互补）
+const LOGIN_MAX_FAILURES = 10;
+
 // 获取客户端IP与UA
+// 获取客户端 IP（trust proxy=loopback 时 req.ip 已是本机 Nginx 追加的真实地址；
+// 不再读 X-Forwarded-For 的**首段**——那是客户端可以任意伪造的）
 function getClientIp(req) {
-    return (req.headers['x-forwarded-for'] || req.ip || '').toString().split(',')[0].trim();
+    const ip = (req.ip || req.socket?.remoteAddress || '').toString();
+    return ip.startsWith('::ffff:') ? ip.slice(7) : ip;
 }
 function getUserAgent(req) {
     return req.headers['user-agent'] || '';
@@ -160,6 +167,19 @@ router.post('/login', async (req, res) => {
             await recordLoginAttempt({ userId: user.id, username, ip: getClientIp(req), userAgent: getUserAgent(req), success: 0 });
             return res.status(403).json({ error: '账号已被冻结，请联系管理员', frozen: true });
         }
+
+        // 账号维度锁定：近 15 分钟密码错误达到阈值直接拒绝（防撞库/爆破，
+        // 与 IP 限流互补——攻击者换 IP 也绕不过账号计数）
+        try {
+            const fails = await countRecentFailures(username);
+            if (fails >= LOGIN_MAX_FAILURES) {
+                logger.warn(`账号登录锁定触发: ${username} (近15分钟失败 ${fails} 次)`);
+                return res.status(429).json({
+                    error: `密码错误次数过多，账号已临时锁定，请 15 分钟后再试`,
+                    locked: true
+                });
+            }
+        } catch (e) { logger.error('登录锁定检查失败:', e.message); }
 
         // 验证密码
         const isValidPassword = await bcrypt.compare(password, user.password);
@@ -361,8 +381,9 @@ router.put('/password', authMiddleware, async (req, res) => {
     try {
         const { oldPassword, newPassword } = req.body;
 
-        if (!newPassword || newPassword.length < 6) {
-            return res.status(400).json({ error: '新密码至少6位' });
+        const policyError = checkPassword(newPassword);
+        if (policyError) {
+            return res.status(400).json({ error: policyError });
         }
 
         // 获取用户当前密码与设置状态
@@ -474,13 +495,13 @@ router.post('/verify-email', authMiddleware, async (req, res) => {
     }
 });
 
-// 通过用户名获取用户信息（公开接口）
+// 通过用户名获取用户信息（公开资料，不含邮箱/等级等敏感字段）
 router.get('/user/:username', async (req, res) => {
     try {
         const { username } = req.params;
         
         const user = await db.get(
-            `SELECT u.id, u.username, u.nickname, u.email, u.avatar, u.cover, u.level, u.contribution, u.skin_path, u.game_id, u.created_at,
+            `SELECT u.id, u.username, u.nickname, u.avatar, u.cover, u.level, u.contribution, u.skin_path, u.game_id, u.created_at,
                     t.name as title_name, t.color as title_color
              FROM users u
              LEFT JOIN titles t ON u.equipped_title = t.id
@@ -663,9 +684,12 @@ router.get('/qq/callback', async (req, res) => {
                 username = username + '_' + Math.floor(Math.random() * 10000);
             }
 
+            // 新注册账号一律标记为 external（外会）：Level 0 无基础权限，
+            // 只能论坛发帖/评论/看 Wiki；管理员确认是公会成员后可在后台改为 guild。
+            // 详见 migrations/127_account_origin.js 与 lib/permissions/registry.js。
             const result = await db.run(
-                `INSERT INTO users (username, nickname, email, password, avatar, openid, contribution, email_verified, password_set, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+                `INSERT INTO users (username, nickname, email, password, avatar, openid, contribution, email_verified, password_set, account_origin, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, 'external', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
                 [username, nickname, null, hashedPassword, avatar || '/images/default-avatar.png', openid]
             );
 

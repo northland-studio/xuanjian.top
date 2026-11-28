@@ -69,8 +69,11 @@ async function trackPageView() {
     }
 }
 
-// 信任代理（Nginx反向代理）
-app.set('trust proxy', 1);
+// 信任代理：仅信任本机 Nginx（loopback）。
+// 之前设为 1 会连带信任客户端自带的 X-Forwarded-For，攻击者每次换一个伪造 IP
+// 即可让限流计数清零（已实测 299 次/请求）。改成 loopback 后，express 只会采用
+// 本机 Nginx 追加的那一跳真实地址。
+app.set('trust proxy', 'loopback');
 
 // CORS配置
 const corsOrigin = process.env.SITE_URL || 'https://xuanjian.top';
@@ -115,6 +118,12 @@ const limiter = rateLimit({
     max: 300, // 每个IP限制300个请求
     standardHeaders: true,
     legacyHeaders: false,
+    // 明确用「真实客户端 IP」计数：trust proxy=loopback 时 req.ip 取自本机 Nginx
+    // 追加的最后一跳，客户端自造的 X-Forwarded-For 不再影响计数。
+    keyGenerator: (req) => {
+        const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+        return ip.startsWith('::ffff:') ? ip.slice(7) : ip;
+    },
     // 皮肤查询接口有独立限流（按 gameId），且会被 XBed 服务端集中调用，
     // 若走全局 IP 限流会被误伤（同一出口 IP 300 次/15分钟）
     skip: (req) => req.originalUrl.startsWith('/api/skins/lookup'),

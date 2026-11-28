@@ -12,19 +12,31 @@
  *  - 全部带超时与缓存，115 慢/挂不会拖住官网请求。
  */
 const express = require('express');
+const jwt = require('jsonwebtoken');
 const logger = require('../lib/logger');
-const { authMiddleware, adminMiddleware } = require('../middleware/auth');
+const { authMiddleware, adminMiddleware, JWT_SECRET } = require('../middleware/auth');
 const mc = require('../lib/mc-status');
 const router = express.Router();
 
-/** 服务器清单（只回 key/label/host/port，绝不回密码） */
+/** 服务器清单
+ *  公开：只回 key/label（给首页/机器人做展示用）
+ *  管理员：额外回 host/port（仅登录且 level>=1 才下发，避免公网直接拿到真实 IP/端口）
+ */
 router.get('/servers', (req, res) => {
     const all = mc.servers();
+    let isAdmin = false;
+    try {
+        const auth = String(req.headers.authorization || '');
+        if (auth.startsWith('Bearer ')) {
+            const payload = jwt.verify(auth.slice(7), JWT_SECRET);
+            isAdmin = Number(payload?.level ?? 0) >= 1;
+        }
+    } catch (e) { /* 未登录/令牌过期：按匿名处理 */ }
+
     res.json({
-        servers: Object.values(all).map(s => ({
-            key: s.key, label: s.label, host: s.host, port: s.port,
-            rconConfigured: !!s.rconPassword
-        }))
+        servers: Object.values(all).map(s => (isAdmin
+            ? { key: s.key, label: s.label, host: s.host, port: s.port, rconConfigured: !!s.rconPassword }
+            : { key: s.key, label: s.label }))
     });
 });
 

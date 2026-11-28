@@ -425,8 +425,21 @@ function UserManager({ showToast, isSuper }) {
     }
   };
 
-  const setGeneration = async (id, generation) => {
+  // 账号来源：guild（公会成员，LV0 保留 GIS 基础权限）/ external（外会，LV0 无基础权限）
+  const setOrigin = async (id, origin) => {
+    const label = origin === 'external' ? '外会（仅论坛发帖/评论/看 Wiki）' : '公会成员（保留 GIS 基础权限）';
+    if (!confirm(`确定把该账号设为「${label}」？`)) { fetchUsers(page, search); return; }
     try {
+      await api.put(`/api/admin/users/${id}`, { account_origin: origin });
+      showToast('账号来源已更新', 'success');
+      fetchUsers(page, search);
+    } catch (e) {
+      showToast(e.message || '操作失败', 'error');
+      fetchUsers(page, search);
+    }
+  };
+
+  const setGeneration = async (id, generation) => {    try {
       const val = generation || null; // 空值=恢复自动判定
       await api.put(`/api/generations/user/${id}`, { generation: val });
       showToast(val ? `已设为「${val}」` : '已恢复自动判定', 'success');
@@ -453,9 +466,22 @@ function UserManager({ showToast, isSuper }) {
                 <span style={{ fontWeight: 600 }}>{u.nickname || u.username}</span>
                 <span className="text-secondary ml-2" style={{ fontSize: 12 }}>@{u.username}</span>
                 <span className="badge ml-2" style={{ background: 'rgba(0,74,173,0.12)', color: 'var(--primary)', fontSize: 11 }}>{LEVEL_NAMES[u.level] || '成员'}</span>
+                {u.account_origin === 'external' && (
+                  <span className="badge ml-2" style={{ background: 'rgba(255,145,0,0.15)', color: '#b26a00', fontSize: 11 }}>外会</span>
+                )}
               </div>
               <div className="text-secondary" style={{ fontSize: 12 }}>{u.email || '未绑定邮箱'}</div>
               <button className="btn btn-secondary btn-sm" onClick={() => setTraceUserId(u.id)}>权限溯源</button>
+              <select
+                className="form-select"
+                style={{ width: 96, padding: '6px 8px' }}
+                value={u.account_origin || 'guild'}
+                title="账号来源：公会成员保留 LV0 的 GIS 基础权限；外会无任何基础权限（仅论坛发帖/评论/看 Wiki）"
+                onChange={e => setOrigin(u.id, e.target.value)}
+              >
+                <option value="guild">公会成员</option>
+                <option value="external">外会</option>
+              </select>
               {isSuper && (
                 <select
                   className="form-select"

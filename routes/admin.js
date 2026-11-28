@@ -22,7 +22,7 @@ router.get('/users', requirePermission('admin.users.view'), async (req, res) => 
         }
         
         const users = await db.all(
-            `SELECT id, username, nickname, email, level, contribution, avatar, created_at, is_frozen, generation 
+            `SELECT id, username, nickname, email, level, contribution, avatar, created_at, is_frozen, generation, account_origin
              FROM users ${whereClause} 
              ORDER BY created_at DESC 
              LIMIT ? OFFSET ?`,
@@ -59,7 +59,7 @@ router.get('/users', requirePermission('admin.users.view'), async (req, res) => 
 router.put('/users/:id', requirePermission('admin.users.edit'), async (req, res) => {
     try {
         const { id } = req.params;
-        const { nickname, email, password } = req.body;
+        const { nickname, email, password, account_origin } = req.body;
         
         let updates = [];
         let params = [];
@@ -72,6 +72,16 @@ router.put('/users/:id', requirePermission('admin.users.edit'), async (req, res)
         if (email) {
             updates.push('email = ?');
             params.push(email);
+        }
+
+        // 账号来源：guild=公会成员 / external=外会（外会 LV0 无任何基础权限：
+        // 不能使用 GIS、不能编辑 Wiki、不能发日报/公告，只能论坛发帖评论看 Wiki）
+        if (account_origin !== undefined) {
+            if (!['guild', 'external'].includes(String(account_origin))) {
+                return res.status(400).json({ error: '无效的账号来源（guild / external）' });
+            }
+            updates.push('account_origin = ?');
+            params.push(String(account_origin));
         }
         
         if (password) {

@@ -11,6 +11,8 @@ const crypto = require('crypto');
 const logger = require('../lib/logger');
 const db = require('../database');
 const { JWT_SECRET } = require('../middleware/auth');
+const { authMiddleware, adminMiddleware } = require('../middleware/auth');
+const { toPublicArchive } = require('../lib/gmirs-public');
 const router = express.Router();
 
 // 贡献点流水类型的中文标签与分组顺序
@@ -210,13 +212,21 @@ router.get('/query', async (req, res) => {
 });
 
 // ===== 单成员档案（贡献点明细分组 + 处分记录 + 防伪验证码） =====
-router.get('/user/:id', async (req, res) => {
+// 安全约束：必须登录；非本人且非管理员只返回公开部分
+// （昵称/头像/游戏ID/世代/余额总量），邮箱、贡献点明细、处分记录、防伪码不下发。
+router.get('/user/:id', authMiddleware, async (req, res) => {
     try {
         const id = parseInt(req.params.id);
         if (!id) return res.status(400).json({ error: '成员ID无效' });
 
         const archive = await buildArchive(id);
         if (!archive) return res.status(404).json({ error: '成员不存在' });
+
+        const isSelf = Number(req.userId) === id;
+        const isAdmin = Number(req.user?.level ?? 0) >= 1;
+        if (!isSelf && !isAdmin) {
+            return res.json({ archive: toPublicArchive(archive) });
+        }
 
         res.json({ archive });
     } catch (error) {
@@ -251,8 +261,9 @@ router.get('/verify', async (req, res) => {
     }
 });
 
-// ===== 一键导出所有成员档案（供前端批量生成 PDF/docx） =====
-router.get('/export', async (req, res) => {
+// ===== 一键导出所有成员档案（供前端批量生成 PDF/docx）=====
+// 安全约束：仅管理员可用（含邮箱/流水/处分的全量导出，不可匿名）
+router.get('/export', authMiddleware, adminMiddleware, async (req, res) => {
     try {
         const users = await db.all(
             'SELECT id FROM users WHERE COALESCE(level, 0) >= 0 ORDER BY id ASC'
