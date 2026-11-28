@@ -27,6 +27,7 @@ const crypto = require('crypto');
 const logger = require('../lib/logger');
 const db = require('../database');
 const oauth = require('../lib/oauth');
+const { isMember } = require('../lib/member');
 const { authMiddleware, adminMiddleware } = require('../middleware/auth');
 
 const router = express.Router();
@@ -255,13 +256,7 @@ function avatarUrl(avatar) {
     return String(avatar).startsWith('http') ? avatar : `${SITE}${avatar}`;
 }
 
-function isMember(user) {
-    // 成员判定：非系统账号、未冻结、已绑定游戏 ID
-    if (!user) return false;
-    if (user.is_frozen) return false;
-    if (Number(user.level) < 0) return false;
-    return Boolean(user.game_id && String(user.game_id).trim());
-}
+// 成员判定逻辑收敛到 lib/member.js（启动器门禁、CDN 鉴权共用同一口径）
 
 router.get('/verify', async (req, res) => {
     try {

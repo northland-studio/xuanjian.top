@@ -193,6 +193,7 @@ app.use('/api/mod', modRoutes);
 app.use('/api/projections', projectionRoutes);
 app.use('/api/team', teamRoutes);
 app.use('/launcher', launcherRoutes);
+app.use('/api/launcher', require('./routes/launcher-api'));
 app.use('/api/push', pushRoutes);
 app.use('/api/generations', generationRoutes);
 app.use('/api/qqbot', qqbotRoutes);
