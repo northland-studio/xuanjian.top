@@ -1,0 +1,12 @@
+{
+  "packs": [
+    {
+      "name": "玄剑优化包",
+      "version": "1.0.0",
+      "summary": "基于 XPlus 二改，95 个 Mod，含玄剑小地图与官网 OAuth 集成",
+      "url": "https://mc-cdn.xuanjian.top/mods/packs/xuanjian-pack-26.2-1.0.0-15110dbf.mrpack",
+      "gameVersion": "26.2",
+      "updated": "2026-11-28"
+    }
+  ]
+}

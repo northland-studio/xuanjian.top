@@ -5,7 +5,7 @@ $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 Set-Location $root
 
 Write-Host '正在从 HK 读取七牛密钥...'
-$envText = ssh -o ConnectTimeout=10 hk "cat /var/www/xuanjian-guild/.env"
+$envText = ssh -i "C:\Users\A\Desktop\new_ssh_key" root@64.90.13.2 "cat /var/www/xuanjian-guild/.env"
 $ak = ''; $sk = ''
 foreach ($l in ($envText -split "`n")) {
   if ($l -match '^QINIU_ACCESS_KEY=(.+)') { $ak = $matches[1].Trim().Trim('"') }
