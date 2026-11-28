@@ -1,0 +1,512 @@
+
+/* ============================================================
+ * GIS 工作台（.gwb）—— 地图优先布局
+ * 顶部工具条（分组下拉） / 左侧常驻图层栏（可折叠） /
+ * 右侧选中浮层（覆盖地图，不挤压）/ 底部状态栏 / 右侧抽屉面板
+ * ============================================================ */
+
+.gwb {
+  --gwb-line: var(--border, #24304a);
+  --gwb-bg: #0a1220;
+  --gwb-panel: rgba(11, 18, 30, 0.94);
+  --gwb-soft: rgba(255, 255, 255, 0.05);
+  --gwb-hover: rgba(124, 196, 255, 0.12);
+  --gwb-fg: #e8eef8;
+  --gwb-dim: #8ea0ba;
+  --gwb-accent: #7cc4ff;
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+  margin-top: -24px;
+  margin-bottom: -60px;
+  overflow: hidden;
+  background: var(--gwb-bg);
+  color: var(--gwb-fg);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* ---------- 工具栏 ---------- */
+.gwb-toolbar {
+  position: relative;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  height: 46px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--gwb-line);
+  background: var(--gwb-panel);
+}
+
+.gwb-brand {
+  margin-right: 10px;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.6px;
+  background: linear-gradient(90deg, #7cc4ff, #9ef0d0);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  white-space: nowrap;
+}
+
+.gwb-tb-group { position: relative; }
+
+.gwb-tb {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--gwb-fg);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.gwb-tb:hover { background: var(--gwb-hover); }
+.gwb-tb.is-open { background: var(--gwb-hover); border-color: var(--gwb-line); }
+.gwb-tb.is-active { color: var(--gwb-accent); }
+.gwb-tb.is-drawing { color: #ffd166; box-shadow: inset 0 -2px 0 #ffd166; }
+
+.gwb-icon {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--gwb-dim);
+  font-size: 15px;
+  cursor: pointer;
+}
+.gwb-icon:hover { background: var(--gwb-hover); color: var(--gwb-fg); }
+.gwb-icon.is-on { color: var(--gwb-accent); }
+
+.gwb-tb-spacer { flex: 1 1 auto; }
+
+.gwb-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--gwb-line);
+  border-radius: 999px;
+  background: var(--gwb-soft);
+  color: var(--gwb-dim);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.gwb-chip-alert { color: #ffd166; border-color: rgba(255, 209, 102, 0.5); cursor: pointer; }
+.gwb-chip-link { color: var(--gwb-accent); text-decoration: none; }
+
+.gwb-readout {
+  margin-left: 4px;
+  color: var(--gwb-dim);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* ---------- 下拉菜单 ---------- */
+.gwb-menu-mask { position: fixed; inset: 0; z-index: 1050; }
+
+.gwb-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 1060;
+  min-width: 210px;
+  padding: 6px;
+  border: 1px solid var(--gwb-line);
+  border-radius: 10px;
+  background: #10192a;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
+}
+.gwb-menu-wide { min-width: 250px; }
+
+.gwb-menu-title {
+  padding: 6px 8px 4px;
+  color: var(--gwb-dim);
+  font-size: 11px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.gwb-menu-item {
+  display: block;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--gwb-fg);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.gwb-menu-item:hover:not(:disabled) { background: var(--gwb-hover); }
+.gwb-menu-item:disabled { color: #55637a; cursor: not-allowed; }
+.gwb-menu-item.is-active { color: #ffd166; }
+.gwb-menu-item.is-checked { color: var(--gwb-accent); }
+
+.gwb-menu-sep { height: 1px; margin: 5px 4px; background: var(--gwb-line); }
+.gwb-menu-empty { padding: 6px 8px; color: var(--gwb-dim); font-size: 12px; }
+.gwb-menu-hint { padding: 4px 8px 2px; color: #6f7f97; font-size: 11px; }
+
+.gwb-jump { display: flex; gap: 6px; padding: 2px 6px 6px; }
+.gwb-jump .gwb-input { width: 100%; }
+
+.gwb-menu-btn {
+  padding: 6px 12px;
+  border: 1px solid var(--gwb-line);
+  border-radius: 8px;
+  background: var(--gwb-soft);
+  color: var(--gwb-fg);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.gwb-menu-btn:hover { background: var(--gwb-hover); }
+
+/* ---------- 主体 ---------- */
+.gwb-main {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* 左侧图层栏 */
+.gwb-rail {
+  flex: 0 0 260px;
+  width: 260px;
+  padding: 10px;
+  overflow-y: auto;
+  border-right: 1px solid var(--gwb-line);
+  background: var(--gwb-panel);
+  scrollbar-width: thin;
+}
+.gwb-rail.is-collapsed {
+  flex: 0 0 48px;
+  width: 48px;
+  padding: 8px 0;
+}
+.gwb-rail-icons { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.gwb-rail-icons button {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--gwb-dim);
+  font-size: 15px;
+  cursor: pointer;
+}
+.gwb-rail-icons button:hover { background: var(--gwb-hover); color: var(--gwb-fg); }
+
+.gwb-sec { padding: 8px 0 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.gwb-sec:last-child { border-bottom: 0; }
+.gwb-sec-head {
+  margin-bottom: 8px;
+  color: var(--gwb-dim);
+  font-size: 11px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+
+.gwb-field { display: block; margin-bottom: 8px; }
+.gwb-field > span { display: block; margin-bottom: 4px; color: var(--gwb-dim); font-size: 11px; }
+
+.gwb-select,
+.gwb-input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--gwb-line);
+  border-radius: 8px;
+  background: #0d1626;
+  color: var(--gwb-fg);
+  font-size: 12px;
+  outline: none;
+}
+.gwb-select:focus, .gwb-input:focus { border-color: rgba(124, 196, 255, 0.6); }
+.gwb-input-full { width: 100%; }
+textarea.gwb-input { resize: vertical; font-family: inherit; }
+
+.gwb-layer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 4px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.gwb-layer:hover { background: var(--gwb-hover); }
+.gwb-layer input { accent-color: #4c8dff; }
+.gwb-layer-label { flex: 1 1 auto; font-size: 12.5px; }
+.gwb-layer-note { color: #6f7f97; font-size: 11px; }
+.gwb-layer.is-disabled { opacity: 0.5; }
+
+.gwb-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; font-size: 12px; color: var(--gwb-dim); }
+.gwb-legend span { display: flex; align-items: center; gap: 6px; }
+.gwb-legend i { width: 9px; height: 9px; border-radius: 2px; flex: 0 0 auto; }
+.gwb-legend i.is-outline { border: 1px dashed #6f7f97; background: transparent; }
+
+.gwb-kv { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; color: var(--gwb-dim); font-size: 12px; }
+.gwb-kv b { color: var(--gwb-fg); font-weight: 600; }
+
+.gwb-hint { margin-top: 6px; color: #6f7f97; font-size: 11.5px; line-height: 1.6; }
+
+/* 地图区 */
+.gwb-canvas { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; background: #060b14; }
+
+/* GisMap 用 style={{height}} 传尺寸；flex 父级无法解析百分比高度，这里用绝对定位兜住 */
+.gwb-canvas .gis-map-wrap {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+/* 工作台里图层开关在左栏、缩放与坐标在底部状态栏，地图内不再重复铺控件 */
+.gwb-canvas .gis-layer-toggles,
+.gwb-canvas .gis-map-coords { display: none; }
+.gwb-canvas .gis-map {
+  position: absolute;
+  inset: 0;
+  width: auto !important;
+  height: auto !important;
+}
+
+/* 状态栏 */
+.gwb-status {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 700;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: center;
+  padding: 6px 10px;
+  border: 1px solid var(--gwb-line);
+  border-radius: 10px;
+  background: rgba(8, 14, 24, 0.86);
+  backdrop-filter: blur(8px);
+  color: var(--gwb-dim);
+  font-size: 11.5px;
+  pointer-events: none;
+}
+.gwb-status-hint { margin-left: auto; color: #5f6d84; }
+.gwb-status-alert { color: #ffd166; }
+
+/* 属性浮层打开时，状态栏让出右侧宽度，避免文字被压住 */
+.gwb-canvas:has(.gwb-inspector) .gwb-status { right: 372px; }
+
+/* 顶部提示条 */
+.gwb-banner {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 750;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  max-width: min(760px, calc(100% - 24px));
+  padding: 8px 12px;
+  border: 1px solid var(--gwb-line);
+  border-radius: 10px;
+  background: rgba(12, 20, 34, 0.94);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
+  color: var(--gwb-fg);
+  font-size: 12.5px;
+}
+
+/* 右侧选中浮层 */
+.gwb-inspector {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  width: 360px;
+  max-width: 92vw;
+  border-left: 1px solid var(--gwb-line);
+  background: rgba(9, 15, 26, 0.97);
+  box-shadow: -18px 0 40px rgba(0, 0, 0, 0.45);
+}
+.gwb-insp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 0 0 auto;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--gwb-line);
+  font-weight: 600;
+}
+.gwb-insp-body { flex: 1 1 auto; overflow-y: auto; padding: 10px; }
+
+.gwb-form { display: flex; flex-direction: column; gap: 8px; }
+.gwb-field-block { display: flex; flex-direction: column; gap: 4px; }
+.gwb-field-block > label { color: var(--gwb-dim); font-size: 11px; }
+.gwb-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gwb-row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.gwb-row2 label, .gwb-row3 label { display: block; margin-bottom: 3px; color: var(--gwb-dim); font-size: 11px; }
+.gwb-check { display: flex; align-items: center; gap: 6px; color: var(--gwb-dim); font-size: 12px; cursor: pointer; }
+.gwb-check input { accent-color: #4c8dff; }
+.gwb-primary {
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: #1d6fe0;
+  color: #fff;
+  font-size: 13px;
+  cursor: pointer;
+}
+.gwb-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+.gwb-warn { color: #ffb4a2; font-size: 11.5px; }
+
+/* 抽屉面板 */
+.gwb-drawer {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 380px;
+  width: 380px;
+  min-height: 0;
+  border-left: 1px solid var(--gwb-line);
+  background: var(--gwb-panel);
+}
+.gwb-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 0 0 auto;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--gwb-line);
+  font-weight: 600;
+}
+.gwb-drawer-body { flex: 1 1 auto; overflow-y: auto; padding: 10px; }
+
+/* ---------- 深色表单（属性浮层 / 抽屉内复用站点 form-* 组件） ---------- */
+.gwb-inspector .gis-panel,
+.gwb-drawer .gis-panel {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.gwb-inspector .gis-panel-head,
+.gwb-drawer .gis-panel-head {
+  padding: 0 0 8px;
+  border: 0;
+  color: var(--gwb-fg);
+}
+.gwb-inspector .form-input,
+.gwb-inspector .form-select,
+.gwb-inspector .form-textarea,
+.gwb-inspector textarea,
+.gwb-drawer .form-input,
+.gwb-drawer .form-select,
+.gwb-drawer .form-textarea,
+.gwb-drawer textarea {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--gwb-line);
+  border-radius: 8px;
+  background: #0d1626;
+  color: var(--gwb-fg);
+  font-size: 12.5px;
+  font-family: inherit;
+}
+.gwb-inspector .form-input:focus,
+.gwb-inspector .form-select:focus,
+.gwb-drawer .form-input:focus,
+.gwb-drawer .form-select:focus { outline: none; border-color: rgba(124, 196, 255, 0.6); }
+.gwb-inspector .form-label,
+.gwb-drawer .form-label { color: var(--gwb-dim); font-size: 11px; }
+.gwb-inspector .gis-kv,
+.gwb-drawer .gis-kv {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 0;
+  color: var(--gwb-dim);
+  font-size: 12px;
+}
+.gwb-inspector .gis-kv b,
+.gwb-drawer .gis-kv b { color: var(--gwb-fg); font-weight: 600; }
+.gwb-inspector .gis-dim,
+.gwb-drawer .gis-dim { color: #6f7f97; font-size: 11.5px; }
+.gwb-inspector .gis-icon-btn,
+.gwb-drawer .gis-icon-btn {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--gwb-line);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--gwb-dim);
+  cursor: pointer;
+}
+.gwb-inspector .gis-icon-btn:hover,
+.gwb-drawer .gis-icon-btn:hover { background: var(--gwb-hover); color: var(--gwb-fg); }
+.gwb-inspector .btn,
+.gwb-drawer .btn { border-radius: 8px; font-size: 12.5px; }
+.gwb-inspector .btn-secondary,
+.gwb-drawer .btn-secondary { background: var(--gwb-soft); color: var(--gwb-fg); border: 1px solid var(--gwb-line); }
+.gwb-inspector .btn-ghost,
+.gwb-drawer .btn-ghost { background: transparent; color: var(--gwb-dim); border: 1px solid transparent; }
+.gwb-inspector .btn-ghost:hover,
+.gwb-drawer .btn-ghost:hover { color: var(--gwb-fg); border-color: var(--gwb-line); }
+.gwb-inspector .gis-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.gwb-inspector .gis-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gwb-inspector .form-group { margin-bottom: 8px; }
+.gwb-inspector .gis-versions { margin-top: 10px; }
+.gwb-inspector .gis-version-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 5px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 11.5px;
+}
+.gwb-inspector .gis-empty,
+.gwb-drawer .gis-empty { color: #6f7f97; font-size: 12px; padding: 8px 0; }
+.gwb-inspector .gis-hint,
+.gwb-drawer .gis-hint { color: #6f7f97; font-size: 11.5px; line-height: 1.6; }
+
+/* ---------- 窄屏 ---------- */@media (max-width: 900px) {
+  .gwb-toolbar { height: auto; flex-wrap: wrap; padding: 6px 8px; }
+  .gwb-brand { display: none; }
+  .gwb-rail {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 960;
+    box-shadow: 18px 0 40px rgba(0, 0, 0, 0.5);
+  }
+  .gwb-rail.is-collapsed { display: none; }
+  .gwb-inspector { width: 100%; }
+  .gwb-drawer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 970;
+    width: min(92vw, 380px);
+    box-shadow: -18px 0 40px rgba(0, 0, 0, 0.5);
+  }
+  .gwb-status { font-size: 11px; }
+  .gwb-status-hint { display: none; }
+}

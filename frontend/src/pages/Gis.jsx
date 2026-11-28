@@ -17,6 +17,7 @@ import GisInspector from '../components/gis/GisInspector';
 import { GisReviewPanel, GisTerrainPanel, GisHistoryPanel, GisSearchPanel, GisAdminPanel } from '../components/gis/GisPanels';
 import { hasPermission } from '../components/permissions/usePermissions';
 import '../styles/gis.css';
+import '../styles/gis-workbench.css';
 
 const DIM_LABEL = { overworld: '主世界', nether: '下界', end: '末地', custom: '自定义' };
 const STATUS_LABEL = { DRAFT: '草稿', REVIEW: '待审核', PUBLISHED: '已发布', REJECTED: '已驳回', ARCHIVED: '已归档' };
@@ -642,6 +643,23 @@ export default function Gis() {
         }
     };
 
+    // 工作台吃满「站点导航下方」的可用高度：导航是 sticky，高度随断点/字体变化，需实测
+    const [navH, setNavH] = useState(64);
+    useEffect(() => {
+        const el = document.querySelector('.navbar');
+        if (!el || typeof ResizeObserver === 'undefined') return undefined;
+        const sync = () => setNavH(Math.round(el.getBoundingClientRect().height) || 64);
+        sync();
+        const ro = new ResizeObserver(sync);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
+
+    // 左侧图层栏折叠 / 顶部工具菜单 / 右侧抽屉
+    const [railOpen, setRailOpen] = useState(true);
+    const [menu, setMenu] = useState(null);
+    const drawer = panel === 'attr' ? null : panel;
+
     const panelTabs = [
         { key: 'attr', label: '属性', show: true },
         { key: 'terrain', label: '地形', show: true },
@@ -659,104 +677,256 @@ export default function Gis() {
 
     const currentObjectsCount = displayObjects.length;
 
+    const LAYER_ROWS = [
+        { key: 'blocks', label: 'Mc 方块地图', hint: '浏览器端实时渲染的地表方块' },
+        { key: 'district', label: '城区边界' },
+        { key: 'road', label: '道路' },
+        { key: 'marker', label: '地点标记' },
+        { key: 'market', label: '集市地点' },
+        { key: 'contour', label: '等高线' },
+        { key: 'hillshade', label: '地形阴影' },
+        { key: 'missing', label: '无数据区' }
+    ];
+    const layerOn = (k) => (k === 'contour' || k === 'hillshade' || k === 'missing' ? !!terrain[k] : !!layers[k]);
+    const toggleAnyLayer = (k, v) => toggleLayer(k, v);
+
     return (
-        <div className="gis-page">
-            <div className="gis-topbar">
-                <div className="gis-topbar-left">
-                    <span className="gis-title">玄剑 GIS</span>
-                    <select className="form-select gis-select-sm" value={worldId || ''} onChange={(e) => {
-                        setWorldId(Number(e.target.value));
-                        setSelected(null); setDetail(null); setHistory(null);
-                        const w = worlds.find((x) => x.id === Number(e.target.value));
-                        const dims = w ? w.dimensions.map((d) => d.dimension) : ['overworld'];
-                        setDimension(dims.includes(dimension) ? dimension : (dims.includes('overworld') ? 'overworld' : dims[0]));
-                    }}>
-                        {allWorlds.length === 0 && <option value="">（未注册世界）</option>}
-                        {worlds.map((w) => (
-                            <option key={w.id} value={w.id}>
-                                {w.serverName} · {w.worldKey}
-                                {w.status === 'ACTIVE' ? (w.isCurrent ? '（当前）' : '') : `（${w.status === 'ARCHIVED' ? '已归档·只读' : '快照·只读'}）`}
-                            </option>
-                        ))}
-                    </select>
-                    <select className="form-select gis-select-sm" value={dimension} onChange={(e) => { setDimension(e.target.value); setSelected(null); setDetail(null); setHistory(null); }}>
-                        {dimensions.map((d) => <option key={d} value={d}>{DIM_LABEL[d] || d}</option>)}
-                    </select>
-                    {regionList.length > 0 && (
-                        <select className="form-select gis-select-sm gis-select-region" value={activeRegionId || ''}
-                            title={regionList.length > 1 ? '已采集多个数据区域，切换查看' : '当前维度的数据区域'}
-                            onChange={(e) => focusRegion(Number(e.target.value))}>
-                            {regionList.map((r) => <option key={r.id} value={r.id}>{regionLabel(r)}</option>)}
-                        </select>
+        <div className="gwb" style={{ height: `calc(100dvh - ${navH}px)` }}>
+            <div className="gwb-toolbar">
+                <button className={`gwb-icon ${railOpen ? 'is-on' : ''}`} title={railOpen ? '收起图层栏' : '展开图层栏'}
+                    onClick={() => setRailOpen((v) => !v)} aria-label="图层栏">▤</button>
+                <span className="gwb-brand">玄剑 GIS</span>
+
+                {menu && <div className="gwb-menu-mask" onClick={() => setMenu(null)} />}
+
+                {/* 编辑 */}
+                <div className="gwb-tb-group">
+                    <button className={`gwb-tb ${menu === 'edit' ? 'is-open' : ''} ${drawMode !== 'none' ? 'is-drawing' : ''}`}
+                        onClick={() => setMenu(menu === 'edit' ? null : 'edit')}>编辑 ▾</button>
+                    {menu === 'edit' && (
+                        <div className="gwb-menu">
+                            <div className="gwb-menu-title">绘制</div>
+                            {drawButtons.length === 0 && <div className="gwb-menu-empty">当前账号无绘制权限</div>}
+                            {drawButtons.map((b) => (
+                                <button key={b.mode} className={`gwb-menu-item ${drawMode === b.mode ? 'is-active' : ''}`}
+                                    onClick={() => {
+                                        setMenu(null);
+                                        if (drawMode === b.mode) { setDrawMode('none'); mapRef.current && mapRef.current.cancelDraft(); return; }
+                                        setDrawMode(b.mode); setCreating(null); setNewForm(null);
+                                    }}>
+                                    {b.label}{drawMode === b.mode ? ' · 进行中' : ''}
+                                </button>
+                            ))}
+                            {drawMode !== 'none' && (
+                                <>
+                                    <div className="gwb-menu-sep" />
+                                    <button className="gwb-menu-item" onClick={() => { setMenu(null); mapRef.current && mapRef.current.undoDraft(); }}>撤销上一个点</button>
+                                    <button className="gwb-menu-item" onClick={() => { setMenu(null); mapRef.current && mapRef.current.cancelDraft(); setDrawMode('none'); }}>取消绘制</button>
+                                </>
+                            )}
+                            {selected && selected.geometry && (
+                                <>
+                                    <div className="gwb-menu-sep" />
+                                    <button className="gwb-menu-item" onClick={() => {
+                                        setMenu(null);
+                                        const v = !vertexEdit;
+                                        setVertexEdit(v);
+                                        if (v && !geometryDraft) setGeometryDraft(JSON.parse(JSON.stringify(selected.geometry)));
+                                    }}>{vertexEdit ? '退出顶点编辑' : '编辑顶点'}</button>
+                                </>
+                            )}
+                            <div className="gwb-menu-hint">双击结束绘制 · Esc 取消</div>
+                        </div>
                     )}
-                    <input className="form-input gis-input-xy" type="number" placeholder="X" value={jump.x}
-                        onChange={(e) => setJump((j) => ({ ...j, x: e.target.value }))}
-                        onKeyDown={(e) => { if (e.key === 'Enter') doJump(); }} />
-                    <input className="form-input gis-input-xy" type="number" placeholder="Z" value={jump.z}
-                        onChange={(e) => setJump((j) => ({ ...j, z: e.target.value }))}
-                        onKeyDown={(e) => { if (e.key === 'Enter') doJump(); }} />
-                    <button className="btn btn-secondary btn-sm" onClick={doJump}>跳转坐标</button>
-                    <button className="btn btn-secondary btn-sm" disabled={!autoFitBbox}
-                        title={autoFitBbox ? '缩放到当前数据区域（默认最大区域）' : '当前世界/维度还没有采集数据'}
-                        onClick={() => { if (autoFitBbox && mapRef.current) mapRef.current.fitBbox(autoFitBbox); }}>定位到数据</button>
                 </div>
-                <div className="gis-topbar-right">
-                    {drawButtons.map((b) => (
-                        <button key={b.mode} className={`btn btn-sm ${drawMode === b.mode ? 'btn-primary' : 'btn-secondary'}`}
-                            onClick={() => {
-                                if (drawMode === b.mode) { setDrawMode('none'); mapRef.current && mapRef.current.cancelDraft(); return; }
-                                setDrawMode(b.mode);
-                                setCreating(null); setNewForm(null);
-                            }}>{b.label}</button>
-                    ))}
-                    {drawMode !== 'none' && (
-                        <>
-                            <button className="btn btn-ghost btn-sm" onClick={() => mapRef.current && mapRef.current.undoDraft()}>撤销点</button>
-                            <button className="btn btn-ghost btn-sm" onClick={() => mapRef.current && mapRef.current.cancelDraft()}>取消</button>
-                        </>
+
+                {/* 选择 */}
+                <div className="gwb-tb-group">
+                    <button className={`gwb-tb ${menu === 'select' ? 'is-open' : ''} ${selected ? 'is-active' : ''}`}
+                        onClick={() => setMenu(menu === 'select' ? null : 'select')}>选择 ▾</button>
+                    {menu === 'select' && (
+                        <div className="gwb-menu">
+                            <div className="gwb-menu-title">检索</div>
+                            <button className="gwb-menu-item" onClick={() => { setMenu(null); setPanel('search'); }}>按名称搜索…</button>
+                            <button className="gwb-menu-item" disabled={!selected} onClick={() => { setMenu(null); if (selected) focusObject(selected); }}>定位当前选中</button>
+                            <div className="gwb-menu-sep" />
+                            <button className="gwb-menu-item" disabled={!selected} onClick={() => { setMenu(null); setSelected(null); setDetail(null); }}>清除选择</button>
+                            <div className="gwb-menu-hint">单击地图对象即选中，属性在右侧浮层</div>
+                        </div>
                     )}
-                    <button className={`btn btn-sm ${terrain.contour ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTerrain((t) => ({ ...t, contour: !t.contour }))}>等高线</button>
-                    <span className="gis-dim gis-count">
-                        {loadingObjects ? '加载中…' : `视野内 ${currentObjectsCount} 个对象`}{truncated ? '（已截断，请放大）' : ''}
-                        {history ? ' · 历史视图' : ''}
-                    </span>
-                    {history && <button className="btn btn-secondary btn-sm" onClick={exitHistory}>返回当前</button>}
-                    {readOnlyWorld && <span className="gis-dim gis-count">（该世界已归档：只读浏览，禁止编辑/上传）</span>}
-                    {!user && <Link className="btn btn-secondary btn-sm" to="/login">登录后可编辑</Link>}
-                    {user && !can.access && <span className="gis-dim">（只读模式：需要 gis.access 权限才能编辑）</span>}
                 </div>
+
+                {/* 分析 */}
+                <div className="gwb-tb-group">
+                    <button className={`gwb-tb ${menu === 'analyze' ? 'is-open' : ''} ${(terrain.contour || terrain.hillshade || terrain.missing) ? 'is-active' : ''}`}
+                        onClick={() => setMenu(menu === 'analyze' ? null : 'analyze')}>分析 ▾</button>
+                    {menu === 'analyze' && (
+                        <div className="gwb-menu">
+                            <div className="gwb-menu-title">地表图层</div>
+                            {[['contour', '等高线'], ['hillshade', '山体阴影'], ['missing', '标记无数据区']].map(([k, label]) => (
+                                <button key={k} className={`gwb-menu-item ${terrain[k] ? 'is-checked' : ''}`}
+                                    onClick={() => { setMenu(null); setTerrain((t) => ({ ...t, [k]: !t[k] })); }}>
+                                    {terrain[k] ? '✓ ' : '　'}{label}
+                                </button>
+                            ))}
+                            <div className="gwb-menu-sep" />
+                            <button className="gwb-menu-item" onClick={() => { setMenu(null); setPanel('terrain'); }}>地形面板（剖面 / 坡度 / 统计）</button>
+                            {can.access && <button className="gwb-menu-item" onClick={() => { setMenu(null); setPanel('history'); }}>历史快照与对比</button>}
+                            {can.review && <button className="gwb-menu-item" onClick={() => { setMenu(null); setPanel('review'); }}>审核队列</button>}
+                        </div>
+                    )}
+                </div>
+
+                {/* 视图 */}
+                <div className="gwb-tb-group">
+                    <button className={`gwb-tb ${menu === 'view' ? 'is-open' : ''}`} onClick={() => setMenu(menu === 'view' ? null : 'view')}>视图 ▾</button>
+                    {menu === 'view' && (
+                        <div className="gwb-menu gwb-menu-wide">
+                            <div className="gwb-menu-title">视野</div>
+                            <button className="gwb-menu-item" disabled={!autoFitBbox}
+                                onClick={() => { setMenu(null); if (autoFitBbox && mapRef.current) mapRef.current.fitBbox(autoFitBbox); }}>
+                                定位到数据范围
+                            </button>
+                            {regionList.length > 1 && (
+                                <>
+                                    <div className="gwb-menu-title">数据区域</div>
+                                    {regionList.map((r) => (
+                                        <button key={r.id} className={`gwb-menu-item ${activeRegionId === r.id ? 'is-checked' : ''}`}
+                                            onClick={() => { setMenu(null); focusRegion(r.id); }}>
+                                            {activeRegionId === r.id ? '✓ ' : '　'}{regionLabel(r)}
+                                        </button>
+                                    ))}
+                                </>
+                            )}
+                            <div className="gwb-menu-title">坐标跳转</div>
+                            <div className="gwb-jump">
+                                <input className="gwb-input" type="number" placeholder="X" value={jump.x}
+                                    onChange={(e) => setJump((j) => ({ ...j, x: e.target.value }))} />
+                                <input className="gwb-input" type="number" placeholder="Z" value={jump.z}
+                                    onChange={(e) => setJump((j) => ({ ...j, z: e.target.value }))} />
+                                <button className="gwb-menu-btn" onClick={() => { setMenu(null); doJump(); }}>跳转</button>
+                            </div>
+                            <div className="gwb-menu-sep" />
+                            <button className="gwb-menu-item" onClick={() => {
+                                setMenu(null);
+                                const allOn = LAYER_ROWS.every((r) => layerOn(r.key));
+                                LAYER_ROWS.forEach((r) => toggleAnyLayer(r.key, !allOn));
+                            }}>{LAYER_ROWS.every((r) => layerOn(r.key)) ? '隐藏全部图层' : '显示全部图层'}</button>
+                            {can.admin && <button className="gwb-menu-item" onClick={() => { setMenu(null); setPanel('admin'); }}>管理（世界 / 服务器 / 审计）</button>}
+                        </div>
+                    )}
+                </div>
+
+                <div className="gwb-tb-spacer" />
+
+                {history && (
+                    <button className="gwb-chip gwb-chip-alert" onClick={exitHistory}>历史视图 · 返回当前</button>
+                )}
+                {readOnlyWorld && <span className="gwb-chip">只读世界</span>}
+                {user && !can.access && <span className="gwb-chip">只读模式</span>}
+                {!user && <Link className="gwb-chip gwb-chip-link" to="/login">登录后可编辑</Link>}
+                <span className="gwb-readout">{loadingObjects ? '加载中…' : `${currentObjectsCount} 对象`}{truncated ? ' · 已截断' : ''}</span>
             </div>
 
-            <div className="gis-body">
-                <div className="gis-map-col">
-                    {allWorlds.length > 0 && !allWorlds.some((w) => w.status === 'ACTIVE') && (
-                        <div className="gis-banner">
-                            <b>当前没有 ACTIVE 世界。</b>
-                            已注册世界均为归档/快照：地图只读浏览历史数据；Minecraft 客户端会进入本地模式（本地采集/地图/HUD 可用，上传被禁止）。
-                            {can.admin
-                                ? <button className="btn btn-secondary btn-sm" onClick={() => setPanel('admin')}>去「管理」启用或注册世界</button>
-                                : <span>请联系 GIS 管理员注册新世界后使用。</span>}
+            <div className="gwb-main">
+                <aside className={`gwb-rail ${railOpen ? '' : 'is-collapsed'}`}>
+                    {railOpen ? (
+                        <>
+                            <section className="gwb-sec">
+                                <div className="gwb-sec-head">内容</div>
+                                <label className="gwb-field">
+                                    <span>世界</span>
+                                    <select className="gwb-select" value={worldId || ''} onChange={(e) => {
+                                        setWorldId(Number(e.target.value));
+                                        setSelected(null); setDetail(null); setHistory(null);
+                                        const w = worlds.find((x) => x.id === Number(e.target.value));
+                                        const dims = w ? w.dimensions.map((d) => d.dimension) : ['overworld'];
+                                        setDimension(dims.includes(dimension) ? dimension : (dims.includes('overworld') ? 'overworld' : dims[0]));
+                                    }}>
+                                        {allWorlds.length === 0 && <option value="">（未注册世界）</option>}
+                                        {worlds.map((w) => (
+                                            <option key={w.id} value={w.id}>
+                                                {w.serverName} · {w.worldKey}
+                                                {w.status === 'ACTIVE' ? (w.isCurrent ? '（当前）' : '') : `（${w.status === 'ARCHIVED' ? '已归档' : '快照'}）`}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <label className="gwb-field">
+                                    <span>维度</span>
+                                    <select className="gwb-select" value={dimension}
+                                        onChange={(e) => { setDimension(e.target.value); setSelected(null); setDetail(null); setHistory(null); }}>
+                                        {dimensions.map((d) => <option key={d} value={d}>{DIM_LABEL[d] || d}</option>)}
+                                    </select>
+                                </label>
+                                {regionList.length > 0 && (
+                                    <label className="gwb-field">
+                                        <span>区域</span>
+                                        <select className="gwb-select" value={activeRegionId || ''}
+                                            title={regionList.length > 1 ? '已采集多个数据区域，切换查看' : '当前维度的数据区域'}
+                                            onChange={(e) => focusRegion(Number(e.target.value))}>
+                                            {regionList.map((r) => <option key={r.id} value={r.id}>{regionLabel(r)}</option>)}
+                                        </select>
+                                    </label>
+                                )}
+                            </section>
+
+                            <section className="gwb-sec">
+                                <div className="gwb-sec-head">图层</div>
+                                {LAYER_ROWS.map((row) => (
+                                    <label key={row.key} className={`gwb-layer ${row.key === 'blocks' && !blockAvailable ? 'is-disabled' : ''}`}>
+                                        <input type="checkbox" checked={row.key === 'blocks' && !blockAvailable ? false : layerOn(row.key)}
+                                            disabled={row.key === 'blocks' && !blockAvailable}
+                                            onChange={(e) => toggleAnyLayer(row.key, e.target.checked)} />
+                                        <span className="gwb-layer-label">{row.label}</span>
+                                        {row.key === 'blocks' && !blockAvailable && <span className="gwb-layer-note">无数据</span>}
+                                    </label>
+                                ))}
+                            </section>
+
+                            <section className="gwb-sec">
+                                <div className="gwb-sec-head">图例</div>
+                                <div className="gwb-legend">
+                                    <span><i style={{ background: '#5b8def' }} />城区</span>
+                                    <span><i style={{ background: '#8ecae6' }} />道路</span>
+                                    <span><i style={{ background: '#ffb703' }} />主干道</span>
+                                    <span><i style={{ background: '#ff5d8f' }} />标记</span>
+                                    <span><i style={{ background: '#ffd166' }} />集市地点</span>
+                                    <span><i className="is-outline" />无数据区</span>
+                                </div>
+                            </section>
+
+                            <section className="gwb-sec">
+                                <div className="gwb-sec-head">数据</div>
+                                {mapDim && (
+                                    <div className="gwb-kv"><span>已采集</span><b>{mapDim.chunkCount} chunk</b></div>
+                                )}
+                                {mapDim && (
+                                    <div className="gwb-kv"><span>彩色 / 兜底</span><b>{mapDim.surfaceChunks} / {mapDim.fallbackChunks}</b></div>
+                                )}
+                                {blockAvailable && blockStats && (
+                                    <div className="gwb-kv"><span>底图 tile</span><b>{blockStats.tiles} · 请求 {blockStats.requests}</b></div>
+                                )}
+                                {regionList.length > 1 && (
+                                    <div className="gwb-kv"><span>数据区域</span><b>{regionList.length} 个</b></div>
+                                )}
+                                {!user && (
+                                    <div className="gwb-hint">
+                                        玄剑 GIS：城区、道路、地点标记、地形与历史版本。未登录可浏览已发布图层；登录成员可提交地点标记（需审核）；GIS 编辑员可绘制道路与城区。
+                                    </div>
+                                )}
+                            </section>
+                        </>
+                    ) : (
+                        <div className="gwb-rail-icons">
+                            <button title="内容（世界 / 维度 / 区域）" onClick={() => setRailOpen(true)}>◎</button>
+                            <button title="图层" onClick={() => setRailOpen(true)}>▤</button>
+                            <button title="图例与数据" onClick={() => setRailOpen(true)}>◫</button>
                         </div>
                     )}
-                    {dataBbox && !history && !loadingObjects && currentObjectsCount === 0 && (
-                        <div className="gis-banner">
-                            <b>当前视野内没有对象。</b>
-                            {regionList.length > 1
-                                ? <>已采集 {regionList.length} 个数据区域，当前显示第 {regionList.findIndex((r) => r.id === (activeRegion && activeRegion.id)) + 1} 个（{activeRegion && (activeRegion.districtName || (activeRegion.id === preferredRegionId ? '主城区' : `区域 ${activeRegion.id}`))}，{activeRegion ? activeRegion.chunkCount : 0} chunk）。</>
-                                : <>当前数据区域范围是 X {autoFitBbox ? autoFitBbox.minX : dataBbox.minX}~{autoFitBbox ? autoFitBbox.maxX : dataBbox.maxX} / Z {autoFitBbox ? autoFitBbox.minZ : dataBbox.minZ}~{autoFitBbox ? autoFitBbox.maxZ : dataBbox.maxZ}。</>}
-                            <button className="btn btn-secondary btn-sm" onClick={() => autoFitBbox && mapRef.current && mapRef.current.fitBbox(autoFitBbox)}>定位到数据</button>
-                            {regionList.length > 1 && <span className="gis-dim">可用顶部「区域」下拉切换（如紫雪城区）。</span>}
-                            <span className="gis-dim">或用顶部「跳转坐标」输入城区/标记的坐标。</span>
-                        </div>
-                    )}
-                    {allWorlds.length === 0 && (
-                        <div className="gis-banner">
-                            尚未注册任何 GIS 世界。
-                            {can.admin
-                                ? <button className="btn btn-secondary btn-sm" onClick={() => setPanel('admin')}>去「管理」注册服务器与世界</button>
-                                : <span>请联系 GIS 管理员注册服务器与世界。</span>}
-                        </div>
-                    )}
+                </aside>
+
+                <div className="gwb-canvas">
                     <GisMap
                         ref={mapRef}
                         worldId={worldId}
@@ -781,189 +951,194 @@ export default function Gis() {
                         marketPlaces={marketPlaces}
                         historyMode={!!history}
                         autoFitBbox={autoFitBbox}
-                        height="calc(100vh - 200px)"
+                        height="100%"
                         zoomLabel={`缩放 ${zoom}`}
                     />
-                    <div className="gis-legend">
-                        <span><i className="gis-dot" style={{ background: '#5b8def' }} />城区</span>
-                        <span><i className="gis-dot" style={{ background: '#8ecae6' }} />道路</span>
-                        <span><i className="gis-dot" style={{ background: '#ffb703' }} />主干道</span>
-                        <span><i className="gis-dot" style={{ background: '#ff5d8f' }} />标记</span>
-                        <span><i className="gis-dot" style={{ background: '#ffd166' }} />集市地点</span>
-                        <span><i className="gis-dot gis-dot-outline" />无数据区</span>
-                        <span className="gis-dim">滚轮缩放 · 拖动平移 · 双击绘制结束 · Esc 取消</span>
-                        {blockAvailable && (
-                            <span className="gis-dim">
-                                方块底图 {layers.blocks ? '开' : '关'}
-                                {blockStats ? ` · tile ${blockStats.tiles} · 请求 ${blockStats.requests} · 缓存命中 ${blockStats.cacheHits} · 绘制 ${blockStats.paintMs ?? blockStats.lastMs}ms（峰值 ${blockStats.paintMaxMs ?? '-'}ms）` : ''}
-                                {blockStats && blockStats.truncated ? ' · 已截断（放大看更多）' : ''}
-                            </span>
-                        )}
-                        {mapDim && (
-                            <span className="gis-dim">
-                                数据 {mapDim.chunkCount} chunk（彩色 {mapDim.surfaceChunks} / 高度兜底 {mapDim.fallbackChunks}）
-                            </span>
-                        )}
-                    </div>
-                </div>
 
-                <div className="gis-side">
-                    <div className="gis-tabs">
-                        {panelTabs.map((t) => (
-                            <button key={t.key} className={`gis-tab ${panel === t.key ? 'active' : ''}`} onClick={() => setPanel(t.key)}>{t.label}</button>
-                        ))}
+                    <div className="gwb-status">
+                        <span>{`缩放 ${zoom}`}</span>
+                        <span>{bbox ? `X ${Math.round(bbox.minX)}~${Math.round(bbox.maxX)} · Z ${Math.round(bbox.minZ)}~${Math.round(bbox.maxZ)}` : ''}</span>
+                        <span>{loadingObjects ? '加载中…' : `${currentObjectsCount} 个对象`}{truncated ? '（已截断，请放大）' : ''}</span>
+                        {mapDim && <span>{`${mapDim.chunkCount} chunk（彩色 ${mapDim.surfaceChunks} / 兜底 ${mapDim.fallbackChunks}）`}</span>}
+                        {blockAvailable && blockStats && (
+                            <span>{`底图 tile ${blockStats.tiles} · 缓存命中 ${blockStats.cacheHits} · ${blockStats.paintMs ?? blockStats.lastMs}ms`}</span>
+                        )}
+                        <span className="gwb-status-hint">滚轮缩放 · 拖动平移 · 双击结束 · Esc 取消</span>
+                        {history && <span className="gwb-status-alert">{history.label}</span>}
                     </div>
 
-                    {panel === 'attr' && (
-                        <>
+                    {allWorlds.length > 0 && !allWorlds.some((w) => w.status === 'ACTIVE') && (
+                        <div className="gwb-banner">
+                            <b>当前没有 ACTIVE 世界。</b>已注册世界均为归档/快照：地图只读；Minecraft 客户端进入本地模式（上传被禁止）。
+                            {can.admin && <button className="gwb-menu-btn" onClick={() => setPanel('admin')}>去启���世界</button>}
+                        </div>
+                    )}
+                    {allWorlds.length === 0 && (
+                        <div className="gwb-banner">
+                            尚未注册任何 GIS 世界。
+                            {can.admin
+                                ? <button className="gwb-menu-btn" onClick={() => setPanel('admin')}>去注册服务器与世界</button>
+                                : <span>请联系 GIS 管理员。</span>}
+                        </div>
+                    )}
+                    {allWorlds.length > 0 && !history && !loadingObjects && currentObjectsCount === 0 && dataBbox && (
+                        <div className="gwb-banner">
+                            <b>当前视野内没有对象。</b>
+                            {regionList.length > 1
+                                ? <>已采集 {regionList.length} 个区域，当前第 {regionList.findIndex((r) => r.id === (activeRegion && activeRegion.id)) + 1} 个（{activeRegion && (activeRegion.districtName || (activeRegion.id === preferredRegionId ? '主城区' : `区域 ${activeRegion.id}`))}，{activeRegion ? activeRegion.chunkCount : 0} chunk）。</>
+                                : <>数据范围 X {autoFitBbox ? autoFitBbox.minX : dataBbox.minX}~{autoFitBbox ? autoFitBbox.maxX : dataBbox.maxX} / Z {autoFitBbox ? autoFitBbox.minZ : dataBbox.minZ}~{autoFitBbox ? autoFitBbox.maxZ : dataBbox.maxZ}。</>}
+                            <button className="gwb-menu-btn" onClick={() => autoFitBbox && mapRef.current && mapRef.current.fitBbox(autoFitBbox)}>定位到数据</button>
+                        </div>
+                    )}
+
+                    {(selected || (creating && newForm)) && (
+                        <aside className="gwb-inspector">
                             {creating && newForm ? (
-                                <div className="gis-panel">
-                                    <div className="gis-panel-head">
-                                        新建{creating.type === 'marker' ? '地点标记' : creating.type === 'road' ? '道路' : '城区'}
-                                        <button className="gis-icon-btn" onClick={() => { setCreating(null); setNewForm(null); }}>×</button>
-                                    </div>
-                                    <div className="gis-form">
-                                        <div className="form-group">
-                                            <label className="form-label">名称 *</label>
-                                            <input className="form-input" value={newForm.name} maxLength={60} onChange={(e) => setNewForm({ ...newForm, name: e.target.value })} />
+                                <div className="gwb-insp-head">
+                                    <span>新建{creating.type === 'marker' ? '地点标记' : creating.type === 'road' ? '道路' : '城区'}</span>
+                                    <button className="gwb-icon" onClick={() => { setCreating(null); setNewForm(null); }} aria-label="关闭">×</button>
+                                </div>
+                            ) : null}
+                            <div className="gwb-insp-body">
+                                {creating && newForm ? (
+                                    <div className="gwb-form">
+                                        <div className="gwb-field-block">
+                                            <label>名称 *</label>
+                                            <input className="gwb-input gwb-input-full" value={newForm.name} maxLength={60} onChange={(e) => setNewForm({ ...newForm, name: e.target.value })} />
                                         </div>
                                         {creating.type === 'marker' && (
                                             <>
-                                                <div className="form-group">
-                                                    <label className="form-label">分类</label>
-                                                    <select className="form-select" value={newForm.category} onChange={(e) => setNewForm({ ...newForm, category: e.target.value })}>
+                                                <div className="gwb-field-block">
+                                                    <label>分类</label>
+                                                    <select className="gwb-select gwb-input-full" value={newForm.category} onChange={(e) => setNewForm({ ...newForm, category: e.target.value })}>
                                                         {(config ? config.markerCategories : []).map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
                                                     </select>
                                                 </div>
-                                                <div className="gis-form-row">
-                                                    <div className="form-group"><label className="form-label">X</label><input className="form-input" type="number" value={newForm.x} onChange={(e) => setNewForm({ ...newForm, x: e.target.value })} /></div>
-                                                    <div className="form-group"><label className="form-label">Y</label><input className="form-input" type="number" value={newForm.y} onChange={(e) => setNewForm({ ...newForm, y: e.target.value })} /></div>
-                                                    <div className="form-group"><label className="form-label">Z</label><input className="form-input" type="number" value={newForm.z} onChange={(e) => setNewForm({ ...newForm, z: e.target.value })} /></div>
+                                                <div className="gwb-row3">
+                                                    <div><label>X</label><input className="gwb-input" type="number" value={newForm.x} onChange={(e) => setNewForm({ ...newForm, x: e.target.value })} /></div>
+                                                    <div><label>Y</label><input className="gwb-input" type="number" value={newForm.y} onChange={(e) => setNewForm({ ...newForm, y: e.target.value })} /></div>
+                                                    <div><label>Z</label><input className="gwb-input" type="number" value={newForm.z} onChange={(e) => setNewForm({ ...newForm, z: e.target.value })} /></div>
                                                 </div>
                                             </>
                                         )}
                                         {creating.type === 'road' && (
-                                            <div className="gis-form-row">
-                                                <div className="form-group"><label className="form-label">宽度</label><input className="form-input" type="number" min="1" max="64" value={newForm.width} onChange={(e) => setNewForm({ ...newForm, width: e.target.value })} /></div>
-                                                <div className="form-group"><label className="form-label">等级</label>
-                                                    <select className="form-select" value={newForm.roadLevel} onChange={(e) => setNewForm({ ...newForm, roadLevel: e.target.value })}>
+                                            <div className="gwb-row2">
+                                                <div><label>宽度</label><input className="gwb-input" type="number" min="1" max="64" value={newForm.width} onChange={(e) => setNewForm({ ...newForm, width: e.target.value })} /></div>
+                                                <div><label>等级</label>
+                                                    <select className="gwb-select" value={newForm.roadLevel} onChange={(e) => setNewForm({ ...newForm, roadLevel: e.target.value })}>
                                                         {[1, 2, 3, 4, 5].map((l) => <option key={l} value={l}>{l} 级</option>)}
                                                     </select>
                                                 </div>
                                             </div>
                                         )}
                                         {creating.type === 'district' && (
-                                            <div className="gis-form-row">
-                                                <div className="form-group"><label className="form-label">颜色</label><input className="form-input" type="color" value={newForm.color} onChange={(e) => setNewForm({ ...newForm, color: e.target.value })} /></div>
-                                                <div className="form-group"><label className="form-label">透明度</label><input className="form-input" type="number" step="0.05" min="0" max="1" value={newForm.opacity} onChange={(e) => setNewForm({ ...newForm, opacity: e.target.value })} /></div>
+                                            <div className="gwb-row2">
+                                                <div><label>颜色</label><input className="gwb-input" type="color" value={newForm.color} onChange={(e) => setNewForm({ ...newForm, color: e.target.value })} /></div>
+                                                <div><label>透明度</label><input className="gwb-input" type="number" step="0.05" min="0" max="1" value={newForm.opacity} onChange={(e) => setNewForm({ ...newForm, opacity: e.target.value })} /></div>
                                             </div>
                                         )}
-                                        <div className="form-group">
-                                            <label className="form-label">描述</label>
-                                            <textarea className="form-textarea" rows={3} value={newForm.description} onChange={(e) => setNewForm({ ...newForm, description: e.target.value })} />
+                                        <div className="gwb-field-block">
+                                            <label>描述</label>
+                                            <textarea className="gwb-input gwb-input-full" rows={3} value={newForm.description} onChange={(e) => setNewForm({ ...newForm, description: e.target.value })} />
                                         </div>
-                                        <div className="form-group">
-                                            <label className="form-label">关联 Wiki 页面 ID（可空）</label>
-                                            <input className="form-input" type="number" value={newForm.wikiPageId} onChange={(e) => setNewForm({ ...newForm, wikiPageId: e.target.value })} />
+                                        <div className="gwb-field-block">
+                                            <label>关联 Wiki 页面 ID（可空）</label>
+                                            <input className="gwb-input gwb-input-full" type="number" value={newForm.wikiPageId} onChange={(e) => setNewForm({ ...newForm, wikiPageId: e.target.value })} />
                                         </div>
-                                        <label className="gis-check">
+                                        <label className="gwb-check">
                                             <input type="checkbox" checked={!!newForm.submit} onChange={(e) => setNewForm({ ...newForm, submit: e.target.checked })} />
-                                            创建后直接提交审核（编辑员可关闭，先存草稿）
+                                            创建后直接提交审核
                                         </label>
-                                        <button className="btn btn-primary" disabled={busy} onClick={saveNew}>保存</button>
-                                        {!canAnyEdit && <div className="gis-warn">当前账号无 GIS 编辑权限，保存会被后端拒绝。</div>}
+                                        <button className="gwb-primary" disabled={busy} onClick={saveNew}>保存</button>
+                                        {!canAnyEdit && <div className="gwb-warn">当前账号无 GIS 编辑权限，保存会被后端拒绝。</div>}
                                     </div>
-                                </div>
-                            ) : (
-                                <GisInspector
-                                    object={selected}
-                                    geometryDraft={geometryDraft}
-                                    categories={config ? config.markerCategories : []}
-                                    districts={districtOptions}
-                                    canEdit={can.access && (selected && selected.type !== 'market_place')}
-                                    canReview={can.review}
-                                    canAdmin={can.admin}
-                                    busy={busy}
-                                    versions={versions}
-                                    vertexEdit={vertexEdit}
-                                    onToggleVertexEdit={(v) => { setVertexEdit(v); if (v && selected && selected.geometry && !geometryDraft) setGeometryDraft(JSON.parse(JSON.stringify(selected.geometry))); }}
-                                    onGeometryReset={() => { setGeometryDraft(null); setVertexEdit(false); }}
-                                    onSave={saveEdit}
-                                    onAction={doAction}
-                                    onWiki={saveWiki}
-                                    onClose={() => { setSelected(null); setDetail(null); }}
-                                    onFocus={focusObject}
-                                    onLoadVersion={loadVersion}
-                                    onRollback={rollback}
-                                />
-                            )}
-                            {can.review && (
-                                <div className="gis-quick">
-                                    <button className="btn btn-secondary btn-sm" onClick={() => setPanel('review')}>打开审核队列</button>
-                                </div>
-                            )}
-                        </>
-                    )}
-
-                    {panel === 'terrain' && (
-                        <GisTerrainPanel
-                            worldId={worldId}
-                            dimension={dimension}
-                            bbox={bbox}
-                            settings={terrain}
-                            onChange={setTerrain}
-                            refreshKey={coverageVersion}
-                        />
-                    )}
-                    {panel === 'search' && (
-                        <GisSearchPanel worldId={worldId} dimension={dimension} bbox={bbox} onPick={(o) => { onSelect(o); focusObject(o); }} />
-                    )}
-                    {panel === 'review' && can.review && (
-                        <GisReviewPanel
-                            worldId={worldId}
-                            busy={busy}
-                            version={coverageVersion}
-                            onSelect={(o) => { onSelect(o); focusObject(o); }}
-                            onAction={(action, o) => doAction(action, o)}
-                        />
-                    )}
-                    {panel === 'history' && can.access && (
-                        <GisHistoryPanel
-                            worldId={worldId}
-                            dimension={dimension}
-                            bbox={bbox}
-                            canAdmin={can.admin}
-                            version={coverageVersion}
-                            onSnapshotView={enterSnapshotView}
-                            onTimeView={enterTimeView}
-                            onExit={exitHistory}
-                            onFocusBbox={() => {
-                                const list = (history && history.objects) || [];
-                                const boxes = list.map((o) => geometryCenter(o.geometry || (o.point ? { type: 'Point', coordinates: [o.point.x, o.point.z] } : null))).filter(Boolean);
-                                if (!boxes.length || !mapRef.current) return;
-                                const box = {
-                                    minX: Math.min(...boxes.map((b) => b.bbox.minX)),
-                                    minZ: Math.min(...boxes.map((b) => b.bbox.minZ)),
-                                    maxX: Math.max(...boxes.map((b) => b.bbox.maxX)),
-                                    maxZ: Math.max(...boxes.map((b) => b.bbox.maxZ))
-                                };
-                                mapRef.current.fitBbox(box);
-                            }}
-                        />
-                    )}
-                    {panel === 'admin' && can.admin && (
-                        <GisAdminPanel worlds={allWorlds} servers={config ? config.servers : []} stats={stats} canAdmin={can.admin} onChanged={reloadWorlds} />
-                    )}
-                    {panel === 'attr' && !user && (
-                        <div className="gis-panel">
-                            <div className="gis-panel-head">说明</div>
-                            <div className="gis-hint">
-                                玄剑 GIS 是玄剑世界的地理信息系统：城区、道路、地点标记、地形与历史版本。<br />
-                                未登录可浏览已发布图层；登录公会成员可提交地点标记（需审核），GIS 编辑员可绘制道路与城区。
+                                ) : (
+                                    <GisInspector
+                                        object={selected}
+                                        geometryDraft={geometryDraft}
+                                        categories={config ? config.markerCategories : []}
+                                        districts={districtOptions}
+                                        canEdit={can.access && (selected && selected.type !== 'market_place')}
+                                        canReview={can.review}
+                                        canAdmin={can.admin}
+                                        busy={busy}
+                                        versions={versions}
+                                        vertexEdit={vertexEdit}
+                                        onToggleVertexEdit={(v) => { setVertexEdit(v); if (v && selected && selected.geometry && !geometryDraft) setGeometryDraft(JSON.parse(JSON.stringify(selected.geometry))); }}
+                                        onGeometryReset={() => { setGeometryDraft(null); setVertexEdit(false); }}
+                                        onSave={saveEdit}
+                                        onAction={doAction}
+                                        onWiki={saveWiki}
+                                        onClose={() => { setSelected(null); setDetail(null); }}
+                                        onFocus={focusObject}
+                                        onLoadVersion={loadVersion}
+                                        onRollback={rollback}
+                                    />
+                                )}
                             </div>
-                        </div>
+                        </aside>
                     )}
                 </div>
+
+                {drawer && (
+                    <aside className="gwb-drawer">
+                        <div className="gwb-drawer-head">
+                            <span>{({ terrain: '地形', search: '搜索', review: '审核队列', history: '历史', admin: '管理' })[drawer] || ''}</span>
+                            <button className="gwb-icon" onClick={() => setPanel('attr')} aria-label="关闭">×</button>
+                        </div>
+                        <div className="gwb-drawer-body">
+                            {drawer === 'terrain' && (
+                                <GisTerrainPanel
+                                    worldId={worldId}
+                                    dimension={dimension}
+                                    bbox={bbox}
+                                    settings={terrain}
+                                    onChange={setTerrain}
+                                    refreshKey={coverageVersion}
+                                />
+                            )}
+                            {drawer === 'search' && (
+                                <GisSearchPanel worldId={worldId} dimension={dimension} bbox={bbox} onPick={(o) => { onSelect(o); focusObject(o); }} />
+                            )}
+                            {drawer === 'review' && can.review && (
+                                <GisReviewPanel
+                                    worldId={worldId}
+                                    busy={busy}
+                                    version={coverageVersion}
+                                    onSelect={(o) => { onSelect(o); focusObject(o); }}
+                                    onAction={(action, o) => doAction(action, o)}
+                                />
+                            )}
+                            {drawer === 'history' && can.access && (
+                                <GisHistoryPanel
+                                    worldId={worldId}
+                                    dimension={dimension}
+                                    bbox={bbox}
+                                    canAdmin={can.admin}
+                                    version={coverageVersion}
+                                    onSnapshotView={enterSnapshotView}
+                                    onTimeView={enterTimeView}
+                                    onExit={exitHistory}
+                                    onFocusBbox={() => {
+                                        const list = (history && history.objects) || [];
+                                        const boxes = list.map((o) => geometryCenter(o.geometry || (o.point ? { type: 'Point', coordinates: [o.point.x, o.point.z] } : null))).filter(Boolean);
+                                        if (!boxes.length || !mapRef.current) return;
+                                        const box = {
+                                            minX: Math.min(...boxes.map((b) => b.bbox.minX)),
+                                            minZ: Math.min(...boxes.map((b) => b.bbox.minZ)),
+                                            maxX: Math.max(...boxes.map((b) => b.bbox.maxX)),
+                                            maxZ: Math.max(...boxes.map((b) => b.bbox.maxZ))
+                                        };
+                                        mapRef.current.fitBbox(box);
+                                    }}
+                                />
+                            )}
+                            {drawer === 'admin' && can.admin && (
+                                <GisAdminPanel worlds={allWorlds} servers={config ? config.servers : []} stats={stats} canAdmin={can.admin} onChanged={reloadWorlds} />
+                            )}
+                        </div>
+                    </aside>
+                )}
             </div>
         </div>
     );
