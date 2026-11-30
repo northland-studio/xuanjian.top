@@ -6,7 +6,7 @@ const fs = require('fs');
 const sharp = require('sharp');
 const { v4: uuidv4 } = require('uuid');
 const qiniuSdk = require('qiniu');
-const { authMiddleware } = require('../middleware/auth');
+const { authMiddleware, requirePermission } = require('../middleware/auth');
 const qiniu = require('../lib/qiniu');
 const router = express.Router();
 
@@ -205,6 +205,30 @@ router.post('/projection-token', authMiddleware, (req, res) => {
         });
     } catch (error) {
         logger.error('生成投影上传凭证错误:', error);
+        res.status(500).json({ error: error.message || '生成上传凭证失败' });
+    }
+});
+
+// 生成整合包（.mrpack）上传凭证（前端 XHR 直传，最大 512MB）
+// 只有具备 packs.upload 的账号能拿到凭证；对象 Key 固定落在 packs/ 前缀，
+// 服务端在挂载版本时会再校验一次前缀，避免把任意 CDN 对象挂成整合包。
+router.post('/pack-token', requirePermission('packs.upload'), (req, res) => {
+    try {
+        const originalname = (req.body && req.body.filename) || '';
+        const ext = path.extname(originalname).toLowerCase();
+        if (ext !== '.mrpack') {
+            return res.status(400).json({ error: '仅支持 .mrpack 整合包文件' });
+        }
+        const key = `packs/${uuidv4()}.mrpack`;
+        const uploadToken = qiniu.generateUploadToken(key, 512 * 1024 * 1024);
+        res.json({
+            uploadToken,
+            key,
+            domain: qiniu.QINIU_DOMAIN,
+            uploadUrl: qiniu.QINIU_UPLOAD_URL
+        });
+    } catch (error) {
+        logger.error('生成整合包上传凭证错误:', error);
         res.status(500).json({ error: error.message || '生成上传凭证失败' });
     }
 });

@@ -188,6 +188,7 @@ app.use('/api/skins', skinRoutes);
 app.use('/api/player-tasks', playerTaskRoutes);
 app.use('/api/discipline', disciplineRoutes);
 app.use('/api/gmirs', gmirsRoutes);
+app.use('/api/packs', require('./routes/packs'));
 app.use('/api/economics', economicsRoutes);
 app.use('/api/mod', modRoutes);
 app.use('/api/projections', projectionRoutes);

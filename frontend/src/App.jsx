@@ -29,6 +29,8 @@ import StockIndex from './pages/StockIndex';
 import Donation from './pages/Donation';
 import Mods from './pages/Mods';
 import Projections from './pages/Projections';
+import Packs from './pages/Packs';
+import PackDetail from './pages/PackDetail';
 import Freeze from './pages/Freeze';
 import Gdars from './pages/Gdars';
 import Gmirs from './pages/Gmirs';
@@ -115,6 +117,9 @@ function MainSite() {
         <Route path="/chat" element={<ChatPage />} />
         <Route path="/chat/:userId" element={<ChatPage />} />
         <Route path="/projections" element={<Projections />} />
+        {/* 整合包仓库：列表 / 详情（版本、下载、审核状态） */}
+        <Route path="/packs" element={<Packs />} />
+        <Route path="/packs/:slug" element={<PackDetail />} />
         {/* 隐私政策（附广告/第三方服务说明） */}
         <Route path="/privacy" element={<Privacy />} />
         {/* 贡献点扫码支付（支付中心 / 落地页 / 缴费单 / 记录 / 管理） */}

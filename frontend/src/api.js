@@ -230,6 +230,30 @@ export async function uploadProjection(file, onProgress) {
   return `${domain}/${key}`;
 }
 
+// 上传整合包文件（.mrpack，七牛直传，最大 512MB）
+// 返回 { key, url, file_name, file_size, sha1 }，可直接喂给 POST /api/packs/:id/versions
+export async function uploadPackFile(file, onProgress) {
+  const { uploadToken, key, domain } = await request('/api/upload/pack-token', {
+    method: 'POST',
+    body: JSON.stringify({ filename: file.name })
+  });
+  await xhrUpload(uploadToken, key, file, onProgress);
+
+  // 上传完成后再算 SHA-1（原生 WebCrypto，很快；超大文件或环境不支持时留空）
+  let sha1 = '';
+  try {
+    if (file.size <= 256 * 1024 * 1024 && typeof crypto !== 'undefined' && crypto.subtle) {
+      const buf = await file.arrayBuffer();
+      const digest = await crypto.subtle.digest('SHA-1', buf);
+      sha1 = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch {
+    sha1 = '';
+  }
+
+  return { key, url: `${domain}/${key}`, file_name: file.name, file_size: file.size, sha1 };
+}
+
 // 上传 Minecraft 皮肤（本地 /api/skins，FormData，64x64 PNG）
 // gameId: 游戏ID（可选，留空则使用用户名显示在模型头顶）
 export async function uploadSkin(file, gameId = '', onProgress) {

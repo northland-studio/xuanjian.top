@@ -3,6 +3,7 @@ import { BrowserRouter, HashRouter } from 'react-router-dom';
 import './styles/global.css';
 import './styles/admin-ui.css';
 import './styles/wiki.css';
+import './styles/packs.css';
 import App from './App.jsx';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
