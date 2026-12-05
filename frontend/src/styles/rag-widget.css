@@ -328,6 +328,47 @@ h5.rag-md-h, h6.rag-md-h { font-size: 13.5px; }
   font-size: 12.5px;
   line-height: 1.6;
 }
+/* 表格：外层可横向滚动，窄屏不撑破卡片 */
+.rag-md-table-wrap {
+  margin: 10px 0;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+}
+.rag-md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.rag-md-table th,
+.rag-md-table td {
+  padding: 7px 11px;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  vertical-align: top;
+  text-align: left;
+}
+.rag-md-table th:last-child,
+.rag-md-table td:last-child {
+  border-right: 0;
+}
+.rag-md-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.rag-md-table th {
+  background: var(--bg);
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+.rag-md-table tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+}
+.rag-md-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--primary) 7%, transparent);
+}
 .rag-md-code {
   padding: 1px 5px;
   border-radius: 5px;
