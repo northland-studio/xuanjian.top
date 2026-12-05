@@ -140,6 +140,7 @@ export default function Layout({ children }) {
         { to: '/gis', label: '玄剑 GIS 地图' },
         { to: '/mods', label: '游戏模组' },
         { to: '/packs', label: '整合包仓库' },
+        { to: '/submissions', label: '投稿中心' },
         { to: '/projections', label: '投影仓库' }
       ]
     }

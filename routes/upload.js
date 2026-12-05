@@ -7,6 +7,7 @@ const sharp = require('sharp');
 const { v4: uuidv4 } = require('uuid');
 const qiniuSdk = require('qiniu');
 const { authMiddleware, requirePermission } = require('../middleware/auth');
+const { requireScope } = require('../middleware/scope');
 const qiniu = require('../lib/qiniu');
 const router = express.Router();
 
@@ -91,7 +92,8 @@ const KINDS = {
     screenshot: { dir: 'screenshots', exts: IMAGE_EXTS },
     market: { dir: 'market', exts: IMAGE_EXTS },
     banner: { dir: 'banners', exts: IMAGE_EXTS },
-    projection: { dir: 'projections', exts: new Set(['litematic']) }
+    projection: { dir: 'projections', exts: new Set(['litematic']) },
+    pressroom: { dir: 'pressroom', exts: EXT_WHITELIST }
 };
 
 const KEY_DIRS = [...new Set(Object.values(KINDS).map((k) => k.dir))];
@@ -205,6 +207,33 @@ router.post('/projection-token', authMiddleware, (req, res) => {
         });
     } catch (error) {
         logger.error('生成投影上传凭证错误:', error);
+        res.status(500).json({ error: error.message || '生成上传凭证失败' });
+    }
+});
+
+// 生成 Pressroom 素材上传凭证（图片/文档，最大 20MB）
+// 供北域出版工坊（Northland Pressroom）直接上传素材，需要 assets:write；
+// 站内登录令牌不受 scope 限制，保持既有行为。
+router.post('/pressroom-token', authMiddleware, requireScope('assets:write'), (req, res) => {
+    try {
+        const originalname = (req.body && req.body.filename) || '';
+        const ext = path.extname(originalname).toLowerCase().replace('.', '');
+        if (!ext || !EXT_WHITELIST.has(ext)) {
+            return res.status(400).json({ error: '不支持的文件格式：' + (ext ? '.' + ext : '未知') });
+        }
+        const key = `pressroom/${uuidv4()}.${ext}`;
+        const limit = IMAGE_EXTS.has(ext) ? 5 : 20;
+        const uploadToken = qiniu.generateUploadToken(key, limit * 1024 * 1024);
+        res.json({
+            uploadToken,
+            key,
+            url: qiniu.QINIU_DOMAIN + '/' + key,
+            domain: qiniu.QINIU_DOMAIN,
+            uploadUrl: qiniu.QINIU_UPLOAD_URL,
+            maxSizeMB: limit
+        });
+    } catch (error) {
+        logger.error('生成 Pressroom 上传凭证错误:', error);
         res.status(500).json({ error: error.message || '生成上传凭证失败' });
     }
 });

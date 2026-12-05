@@ -222,6 +222,14 @@ app.use('/q', marketRoutes.shortRouter);
 const gisRoutes = require('./routes/gis');
 app.use('/api/gis', gisRoutes);
 
+// 投稿中心（Northland Pressroom 素材来源；与 wiki_submissions 独立，不进 RAG 索引）
+const submissionRoutes = require('./routes/submissions');
+app.use('/api/submissions', submissionRoutes);
+
+// Wiki 知识库纯检索（只回片段，不生成回答；供出版 Agent 取证据）
+const ragRetrieveRoutes = require('./routes/rag');
+app.use('/api/rag', ragRetrieveRoutes);
+
 // ============ React前端（frontend/dist）托管 ============
 const frontendDist = path.join(__dirname, 'frontend', 'dist');
 // 带版本hash的构建产物：长缓存

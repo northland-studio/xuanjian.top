@@ -34,6 +34,17 @@
 | `read:user` | 昵称、头像、等级、称号、贡献点 |
 | `read:member` | 是否公会成员、绑定的游戏 ID |
 | `cdn:read` | 获取 CDN 资源临时下载凭证 |
+| `submissions:read` | 读取投稿中心的投稿（标题、正文、作者、图片、附件、来源链接） |
+| `rag:read` | 调用 Wiki 知识库纯检索接口（只返回片段，不生成回答） |
+| `assets:read` | 读取站点素材列表 |
+| `assets:write` | 上传素材（图片、PDF 等）到站点 CDN |
+| `publication:read` | 读取已发布出版物的元数据 |
+| `publication:write` | 发布 / 更新 / 下架出版物（周报） |
+
+> `submissions:*`、`rag:*`、`assets:*`、`publication:*` 是给 **Northland Pressroom（北域出版工坊）** 用的：
+> 这类端点用 `middleware/scope.js` 的 `requireScope(...)` 收口，**只对 OAuth 令牌生效**；
+> 站内登录 JWT 不受 scope 限制（权限仍由实时权限表决定）。新增 scope 后，已授权的客户端
+> 必须让用户**重新授权**一次才能拿到新 scope（`routes/oauth.js` 按客户端的 `allowed_scopes` 过滤请求）。
 
 ### 令牌参数
 
@@ -437,6 +448,7 @@ node scripts/register-oauth-clients.js clients.json    # 幂等：已存在则�
 | `nork` | Nork | 机密 | `https://nork.xuanjian.top/api/auth/oauth/xuanjian/callback` | `read:user` `read:member` |
 | `northbooker` | Northbooker | 机密 | `https://northbooker.xuanjian.top/api/auth/callback` | `read:user` `read:member` |
 | `pcl2-launcher` | 玄剑启动器（PCL2 定制版） | 公共（PKCE） | `pcl2://oauth/callback`、`http://127.0.0.1:17666/oauth/callback` | `read:user` `read:member` `cdn:read` |
+| `northland-pressroom` | Northland Pressroom（北域出版工坊） | 公共（PKCE） | `pressroom://oauth/callback`、`http://127.0.0.1:17666/oauth/callback` | `read:user` `read:member` `submissions:read` `rag:read` `assets:read` `assets:write` `publication:read` `publication:write` |
 
 > 新增应用请走 `POST /api/oauth/clients`，不要直接改数据库。
 > 密钥仅在创建/轮换时返回一次，丢失只能重新轮换。
@@ -462,3 +474,4 @@ redirect_uri 白名单、未注册 client、机密客户端密钥校验、令牌
 | 日期 | 内容 |
 |---|---|
 | 2026-10-31 | OAuth v2：应用注册表、client_secret 校验、PKCE、redirect 白名单、授权码入库、refresh 轮换、审计日志、CDN 鉴权接口；接入 Nork、Northbooker、PCL2 启动器 |
+| 2026-12-06 | 新增 6 个 scope（`submissions:read` `rag:read` `assets:read` `assets:write` `publication:read` `publication:write`）与 `middleware/scope.js`；新增投稿中心 `/api/submissions/*`、Wiki 纯检索 `/api/rag/retrieve`、素材上传 `/api/upload/pressroom-token`；接入 Northland Pressroom（需重新授权） |

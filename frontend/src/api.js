@@ -254,6 +254,26 @@ export async function uploadPackFile(file, onProgress) {
   return { key, url: `${domain}/${key}`, file_name: file.name, file_size: file.size, sha1 };
 }
 
+// 上传 Pressroom 素材（图片 / 文档），返回可直接写进投稿 files[] 的对象
+export async function uploadPressroomFile(file, onProgress) {
+  const { uploadToken, key, domain, maxSizeMB } = await request('/api/upload/pressroom-token', {
+    method: 'POST',
+    body: JSON.stringify({ filename: file.name })
+  });
+  if (maxSizeMB && file.size > maxSizeMB * 1024 * 1024) {
+    throw new Error(`文件超过 ${maxSizeMB}MB 限制`);
+  }
+  await xhrUpload(uploadToken, key, file, onProgress);
+  const isImage = /^image\//.test(file.type || '');
+  return {
+    kind: isImage ? 'image' : 'attachment',
+    url: `${domain}/${key}`,
+    name: file.name,
+    mimeType: file.type || '',
+    size: file.size
+  };
+}
+
 // 上传 Minecraft 皮肤（本地 /api/skins，FormData，64x64 PNG）
 // gameId: 游戏ID（可选，留空则使用用户名显示在模型头顶）
 export async function uploadSkin(file, gameId = '', onProgress) {

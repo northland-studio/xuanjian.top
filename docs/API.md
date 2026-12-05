@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen-api-docs.js` 从 `server.js` 与 `routes/*.js` 自动生成，
 > 请勿手工编辑：改完接口后在仓库根目录执行 `node scripts/gen-api-docs.js` 重新生成。
 >
-> 生成时间：2026-10-02 15:37:12 UTC ｜ 共 39 个模块、327 个端点
+> 生成时间：2026-12-05 16:36:48 UTC ｜ 共 51 个模块、567 个端点
 
 ## 通用约定
 
@@ -26,41 +26,53 @@
 | `/api/announcements` | `routes/announcement.js` | 2 | — |
 | `/api/auth` | `routes/auth.js` | 13 | — |
 | `/api/banners` | `routes/banners.js` | 5 | — |
+| `/api/cdn` | `routes/cdn.js` | 4 | — |
 | `/api/chat` | `routes/chat.js` | 23 | — |
 | `/api/checkin` | `routes/checkin.js` | 8 | — |
 | `/api/claims` | `routes/claims.js` | 4 | — |
+| `/api/contributions/conversion` | `routes/contribution-conversion.js` | 7 | — |
 | `/api/contributions` | `routes/contributions.js` | 5 | — |
 | `/api/discipline` | `routes/discipline.js` | 5 | — |
 | `/api/donation` | `routes/donation.js` | 10 | — |
 | `/api/economics` | `routes/economics.js` | 2 | — |
+| `/api/express-index` | `routes/express-index.js` | 12 | — |
+| `/api/faq` | `routes/faq.js` | 21 | — |
 | `/api/favorites` | `routes/favorites.js` | 7 | — |
 | `/api/generations` | `routes/generations.js` | 6 | — |
+| `/api/gis` | `routes/gis.js` | 63 | — |
 | `/api/gmirs` | `routes/gmirs.js` | 5 | — |
+| `/api/launcher-api` | `routes/launcher-api.js` | 4 | （挂载路径未在 server.js 找到，按文件名推测） |
 | `/launcher` | `routes/launcher.js` | 1 | — |
+| `/api/market` | `routes/market.js` | 59 | — |
 | `/api/mc` | `routes/mc.js` | 3 | — |
 | `/api/mod` | `routes/mod.js` | 25 | — |
 | `/api/notifications` | `routes/notifications.js` | 4 | — |
-| `/api/oauth` | `routes/oauth.js` | 5 | — |
+| `/api/oauth` | `routes/oauth.js` | 15 | — |
+| `/api/packs` | `routes/packs.js` | 16 | （挂载路径未在 server.js 找到，按文件名推测） |
 | `/api/password` | `routes/password.js` | 3 | — |
 | `/api/pay-confirm` | `routes/pay-confirm.js` | 5 | — |
 | `/api/pay` | `routes/pay.js` | 26 | — |
 | `/api/paygate` | `routes/paygate.js` | 9 | — |
+| `/api/permissions` | `routes/permissions.js` | 18 | （挂载路径未在 server.js 找到，按文件名推测） |
 | `/api/player-tasks` | `routes/player-tasks.js` | 6 | — |
 | `/api/posts` | `routes/posts.js` | 9 | — |
 | `/api/projections` | `routes/projections.js` | 5 | — |
 | `/api/push` | `routes/push.js` | 4 | — |
 | `/api/qqbot/pay` | `routes/qqbot-pay.js` | 10 | — |
+| `/api/qqbot/rag` | `routes/qqbot-rag.js` | 2 | — |
 | `/api/qqbot` | `routes/qqbot.js` | 7 | — |
+| `/api/rag` | `routes/rag.js` | 1 | — |
 | `/api/rankings` | `routes/rankings.js` | 6 | — |
 | `/api/shop` | `routes/shop.js` | 13 | — |
-| `/api/skins` | `routes/skins.js` | 3 | — |
+| `/api/skins` | `routes/skins.js` | 4 | — |
 | `/api/stock` | `routes/stock.js` | 14 | （未挂载） |
+| `/api/submissions` | `routes/submissions.js` | 5 | — |
 | `/api/tasks` | `routes/tasks.js` | 9 | — |
 | `/api/team` | `routes/team.js` | 10 | — |
 | `/api/titles` | `routes/titles.js` | 10 | — |
 | `/api/updates` | `routes/updates.js` | 4 | — |
-| `/api/upload` | `routes/upload.js` | 4 | — |
-| `/api/wiki` | `routes/wiki.js` | 24 | — |
+| `/api/upload` | `routes/upload.js` | 7 | — |
+| `/api/wiki` | `routes/wiki.js` | 38 | — |
 
 ## /api/admin
 
@@ -68,19 +80,19 @@
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
-| `GET` | `/api/admin/announcements` | 管理员（需 JWT） | 获取公告列表 |
-| `POST` | `/api/admin/announcements` | 管理员（需 JWT） | 创建公告 |
-| `DELETE` | `/api/admin/announcements/:id` | 管理员（需 JWT） | 删除公告 |
-| `PUT` | `/api/admin/announcements/:id` | 管理员（需 JWT） | 更新公告 |
-| `GET` | `/api/admin/dashboard` | 管理员（需 JWT） | 数据可视化看板（v2.2.0） |
-| `GET` | `/api/admin/posts` | 管理员（需 JWT） | 获取所有内容（管理员） |
-| `PUT` | `/api/admin/posts/:id/pin` | 管理员（需 JWT） | 置顶/取消置顶内容 |
-| `GET` | `/api/admin/statistics` | 管理员（需 JWT） | 获取统计数据 |
+| `GET` | `/api/admin/announcements` | 公开 | 获取公告列表 |
+| `POST` | `/api/admin/announcements` | 公开 | 创建公告 |
+| `DELETE` | `/api/admin/announcements/:id` | 公开 | 删除公告 |
+| `PUT` | `/api/admin/announcements/:id` | 公开 | 更新公告 |
+| `GET` | `/api/admin/dashboard` | 公开 | 数据可视化看板（v2.2.0） |
+| `GET` | `/api/admin/posts` | 公开 | 获取所有内容（管理员） |
+| `PUT` | `/api/admin/posts/:id/pin` | 公开 | 置顶/取消置顶内容 |
+| `GET` | `/api/admin/statistics` | 公开 | 获取统计数据 |
 | `GET` | `/api/admin/theme` | 公开 | 获取主题设置 |
-| `PUT` | `/api/admin/theme` | 管理员（需 JWT） | 设置主题（管理员） |
-| `GET` | `/api/admin/users` | 管理员（需 JWT） | 获取所有用户（管理员） |
-| `PUT` | `/api/admin/users/:id` | 管理员（需 JWT） | 更新用户信息（管理员） |
-| `PUT` | `/api/admin/users/:id/level` | 超级管理员（需 JWT） | 设置用户等级（超级管理员） |
+| `PUT` | `/api/admin/theme` | 公开 | 设置主题（管理员） |
+| `GET` | `/api/admin/users` | 公开 | 获取所有用户（管理员） |
+| `PUT` | `/api/admin/users/:id` | 公开 | 更新用户信息（管理员） |
+| `PUT` | `/api/admin/users/:id/level` | 公开 | 设置用户等级（超级管理员） |
 
 ## /api/announcements
 
@@ -107,7 +119,7 @@
 | `POST` | `/api/auth/register` | 公开 | 用户注册（已关闭：新用户必须通过QQ登录注册） |
 | `POST` | `/api/auth/send-bind-code` | JWT 登录 | 发送邮箱绑定验证码 |
 | `POST` | `/api/auth/send-code` | 公开 | 发送验证码 |
-| `GET` | `/api/auth/user/:username` | 公开 | 通过用户名获取用户信息（公开接口） |
+| `GET` | `/api/auth/user/:username` | 公开 | 通过用户名获取用户信息（公开资料，不含邮箱/等级等敏感字段） |
 | `PUT` | `/api/auth/username` | JWT 登录 | 修改自定义ID（用户名） |
 | `POST` | `/api/auth/verify-email` | JWT 登录 | 绑定/验证邮箱 |
 
@@ -122,6 +134,17 @@
 | `DELETE` | `/api/banners/:id` | 管理员（需 JWT） | 删除轮播图（管理员） |
 | `PUT` | `/api/banners/:id` | 管理员（需 JWT） | 更新轮播图（管理员） |
 | `GET` | `/api/banners/all` | 管理员（需 JWT） | 获取全部轮播图（管理员） |
+
+## /api/cdn
+
+文件：`routes/cdn.js`（4 个端点）
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| `GET` | `/api/cdn/info` | 公开 | — |
+| `GET` | `/api/cdn/manifest` | 公开 | — |
+| `GET` | `/api/cdn/sign` | 公开 | — |
+| `POST` | `/api/cdn/sign` | 公开 | — |
 
 ## /api/chat
 
@@ -179,17 +202,31 @@
 | `GET` | `/api/claims/:id` | JWT 登录 | — |
 | `PUT` | `/api/claims/:id/review` | 管理员（需 JWT） | — |
 
+## /api/contributions/conversion
+
+文件：`routes/contribution-conversion.js`（7 个端点）
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| `DELETE` | `/api/contributions/conversion/:id` | 公开 | — |
+| `GET` | `/api/contributions/conversion/:id` | 公开 | — |
+| `POST` | `/api/contributions/conversion/:id/apply` | 公开 | — |
+| `POST` | `/api/contributions/conversion/:id/revert` | 公开 | — |
+| `GET` | `/api/contributions/conversion/candidates` | 公开 | — |
+| `GET` | `/api/contributions/conversion/list` | 公开 | — |
+| `POST` | `/api/contributions/conversion/preview` | 公开 | — |
+
 ## /api/contributions
 
 文件：`routes/contributions.js`（5 个端点）
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
-| `PUT` | `/api/contributions/admin/:userId` | 超级管理员（需 JWT） | 管理端：手动调整用户贡献点（正负均可，记 admin 流水） |
-| `GET` | `/api/contributions/all-logs` | 管理员（需 JWT） | 管理端：全部贡献点流水（可筛选用户/类型） |
-| `GET` | `/api/contributions/all-transfers` | 管理员（需 JWT） | 管理端：全部转账记录 |
-| `GET` | `/api/contributions/logs` | JWT 登录 | 我的贡献点流水 |
-| `POST` | `/api/contributions/transfer` | JWT 登录 | 贡献点互转 |
+| `PUT` | `/api/contributions/admin/:userId` | 公开 | 管理端：手动调整用户贡献点（正负均可，记 admin 流水） / 权限：economy.contribution_points.manage（Level 2 天然拥有；也可由「经济管理员」角色授予） / 审计：操作者 / 目标用户 / 金额 / 理由 / 调整前后余额 / 时间 —— 禁止直接改余额而不写账本 |
+| `GET` | `/api/contributions/all-logs` | 公开 | 管理端：全部贡献点流水（可筛选用户/类型） |
+| `GET` | `/api/contributions/all-transfers` | 公开 | 管理端：全部转账记录 |
+| `GET` | `/api/contributions/logs` | 公开 | 我的贡献点流水 |
+| `POST` | `/api/contributions/transfer` | 公开 | 贡献点互转 |
 
 ## /api/discipline
 
@@ -226,8 +263,55 @@
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
-| `GET` | `/api/economics/export` | 公开 | 导出 xlsx：贡献点总览表 + 账户余额公示（支持自选时间段，缺省本周） |
+| `GET` | `/api/economics/export` | JWT 登录 | 导出 xlsx：贡献点总览表 + 账户余额公示（支持自选时间段，缺省本周） / 安全约束：导出含全站成员余额明细，需登录后使用（看板本身仍可匿名查看） |
 | `GET` | `/api/economics/overview` | 公开 | 经济观测总览 |
+
+## /api/express-index
+
+文件：`routes/express-index.js`（12 个端点）
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| `POST` | `/api/express-index/buy` | JWT 登录 | — |
+| `GET` | `/api/express-index/history` | 公开 | — |
+| `GET` | `/api/express-index/holdings` | JWT 登录 | — |
+| `GET` | `/api/express-index/holdings/summary` | 管理员（需 JWT） | 概览：三只板块各自的持有人数 / 总股数 / 总市值（面板顶部小卡） |
+| `GET` | `/api/express-index/quotes` | 公开 | — |
+| `POST` | `/api/express-index/sell` | JWT 登录 | — |
+| `GET` | `/api/express-index/settings` | 管理员（需 JWT） | — |
+| `PUT` | `/api/express-index/settings` | 管理员（需 JWT） | — |
+| `POST` | `/api/express-index/settle` | 管理员（需 JWT） | — |
+| `GET` | `/api/express-index/settlements` | 公开 | — |
+| `POST` | `/api/express-index/snapshot` | 管理员（需 JWT） | — |
+| `GET` | `/api/express-index/stocks/:stockId/holdings` | 管理员（需 JWT） | 明细：某只板块的全部玩家持仓（按股数降序；page 默认 1，pageSize 默认 50、上限 200） |
+
+## /api/faq
+
+文件：`routes/faq.js`（21 个端点）
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| `GET` | `/api/faq/admin/audit` | 公开 | — |
+| `GET` | `/api/faq/admin/config` | 公开 | — |
+| `PUT` | `/api/faq/admin/config` | 公开 | — |
+| `POST` | `/api/faq/admin/config/clear-secret` | 公开 | — |
+| `GET` | `/api/faq/admin/feedback` | 公开 | — |
+| `GET` | `/api/faq/admin/index` | 公开 | — |
+| `POST` | `/api/faq/admin/index/:pageId/rebuild` | 公开 | — |
+| `GET` | `/api/faq/admin/logs` | 公开 | — |
+| `POST` | `/api/faq/admin/process-tasks` | 公开 | — |
+| `POST` | `/api/faq/admin/rebuild` | 公开 | — |
+| `GET` | `/api/faq/admin/rebuild/status` | 公开 | — |
+| `POST` | `/api/faq/admin/reconcile` | 公开 | — |
+| `POST` | `/api/faq/admin/retrieve` | 公开 | — |
+| `GET` | `/api/faq/admin/status` | 公开 | — |
+| `GET` | `/api/faq/admin/tasks` | 公开 | — |
+| `POST` | `/api/faq/admin/tasks/:id/retry` | 公开 | — |
+| `POST` | `/api/faq/admin/test/ask` | 公开 | — |
+| `POST` | `/api/faq/admin/test/connectivity` | 公开 | — |
+| `GET` | `/api/faq/admin/usage` | 公开 | — |
+| `POST` | `/api/faq/ask` | 登录可选 | — |
+| `POST` | `/api/faq/feedback` | 登录可选 | — |
 
 ## /api/favorites
 
@@ -256,17 +340,98 @@
 | `GET` | `/api/generations/user/:userId` | 公开 | 获取某用户代系（公开，用于档案/主页展示） |
 | `PUT` | `/api/generations/user/:userId` | 管理员（需 JWT） | 管理员：手动设置某用户代系（传 null/空 则清空恢复自动判定） |
 
+## /api/gis
+
+文件：`routes/gis.js`（63 个端点）
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| `GET` | `/api/gis/admin/audit` | 公开 | — |
+| `GET` | `/api/gis/admin/servers` | 公开 | — |
+| `POST` | `/api/gis/admin/servers` | 公开 | — |
+| `POST` | `/api/gis/admin/servers/:serverKey/archive-worlds` | 公开 | — |
+| `GET` | `/api/gis/admin/stats` | 公开 | — |
+| `GET` | `/api/gis/admin/worlds` | 公开 | — |
+| `POST` | `/api/gis/admin/worlds` | 公开 | — |
+| `PUT` | `/api/gis/admin/worlds/:id` | 公开 | — |
+| `GET` | `/api/gis/audit/me` | 公开 | — |
+| `GET` | `/api/gis/client/bootstrap` | 公开 | 客户端引导只需要「提交数据」资格（gis.submit）：普通成员（Level 0 基础权限）即可启动采集/上传客户端， / 不需要 gis.access（那是对管理数据的访问）。 |
+| `POST` | `/api/gis/client/chunks` | 公开 | — |
+| `POST` | `/api/gis/client/chunks/plan` | 公开 | — |
+| `GET` | `/api/gis/client/contract` | 公开 | — |
+| `POST` | `/api/gis/client/resolve-world` | 公开 | — |
+| `GET` | `/api/gis/client/sync` | 公开 | — |
+| `GET` | `/api/gis/config` | 公开 | — |
+| `POST` | `/api/gis/history/archive` | 公开 | — |
+| `GET` | `/api/gis/history/at` | 公开 | — |
+| `GET` | `/api/gis/history/diff` | 公开 | — |
+| `GET` | `/api/gis/history/snapshots` | 公开 | — |
+| `POST` | `/api/gis/history/snapshots` | 公开 | — |
+| `GET` | `/api/gis/jobs` | 公开 | — |
+| `GET` | `/api/gis/jobs/:id` | 公开 | — |
+| `GET` | `/api/gis/map/chunks` | 公开 | — |
+| `GET` | `/api/gis/map/index` | 公开 | — |
+| `GET` | `/api/gis/map/palette` | 公开 | — |
+| `GET` | `/api/gis/market/locations` | 公开 | — |
+| `GET` | `/api/gis/market/locations/count` | 公开 | — |
+| `GET` | `/api/gis/nearby` | 公开 | — |
+| `GET` | `/api/gis/objects` | 公开 | — |
+| `POST` | `/api/gis/objects/:type` | 公开 | — |
+| `DELETE` | `/api/gis/objects/:type/:id` | 公开 | — |
+| `GET` | `/api/gis/objects/:type/:id` | 公开 | — |
+| `PUT` | `/api/gis/objects/:type/:id` | 公开 | — |
+| `POST` | `/api/gis/objects/:type/:id/publish` | 公开 | — |
+| `POST` | `/api/gis/objects/:type/:id/reject` | 公开 | — |
+| `GET` | `/api/gis/objects/:type/:id/revisions` | 公开 | — |
+| `GET` | `/api/gis/objects/:type/:id/revisions/:rev` | 公开 | — |
+| `POST` | `/api/gis/objects/:type/:id/rollback` | 公开 | — |
+| `POST` | `/api/gis/objects/:type/:id/submit` | 公开 | — |
+| `POST` | `/api/gis/objects/:type/:id/wiki` | 公开 | — |
+| `GET` | `/api/gis/place` | 公开 | — |
+| `GET` | `/api/gis/places` | 公开 | — |
+| `GET` | `/api/gis/places-refs` | 公开 | — |
+| `POST` | `/api/gis/places-refs` | 公开 | — |
+| `DELETE` | `/api/gis/places-refs/:externalSystem/:externalId` | 公开 | — |
+| `GET` | `/api/gis/places/:kind/:refId` | 公开 | — |
+| `GET` | `/api/gis/review/queue` | 公开 | — |
+| `GET` | `/api/gis/search` | 公开 | — |
+| `GET` | `/api/gis/servers` | 公开 | — |
+| `GET` | `/api/gis/terrain/contours` | 公开 | — |
+| `GET` | `/api/gis/terrain/coverage` | 公开 | — |
+| `GET` | `/api/gis/terrain/distribution` | 公开 | — |
+| `GET` | `/api/gis/terrain/grid` | 公开 | — |
+| `GET` | `/api/gis/terrain/height` | 公开 | — |
+| `GET` | `/api/gis/terrain/hillshade` | 公开 | — |
+| `POST` | `/api/gis/terrain/jobs` | 公开 | — |
+| `GET` | `/api/gis/terrain/profile` | 公开 | — |
+| `GET` | `/api/gis/terrain/slope` | 公开 | — |
+| `GET` | `/api/gis/terrain/stats` | 公开 | — |
+| `GET` | `/api/gis/wiki/:wikiPageId/objects` | 公开 | — |
+| `GET` | `/api/gis/worlds` | 公开 | — |
+| `GET` | `/api/gis/worlds/:id` | 公开 | — |
+
 ## /api/gmirs
 
 文件：`routes/gmirs.js`（5 个端点）
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
-| `GET` | `/api/gmirs/export` | 公开 | ===== 一键导出所有成员档案（供前端批量生成 PDF/docx） ===== |
+| `GET` | `/api/gmirs/export` | 管理员（需 JWT） | ===== 一键导出所有成员档案（供前端批量生成 PDF/docx）===== / 安全约束：仅管理员可用（含邮箱/流水/处分的全量导出，不可匿名） |
 | `GET` | `/api/gmirs/proxy-image` | 公开 | ===== 图片代理：将 CDN 头像转同源，绕过浏览器 CORS 限制（仅允许七牛 CDN） ===== |
 | `GET` | `/api/gmirs/query` | 公开 | ===== 模糊查询成员（返回结果列表，供前端展示） ===== |
-| `GET` | `/api/gmirs/user/:id` | 公开 | ===== 单成员档案（贡献点明细分组 + 处分记录 + 防伪验证码） ===== |
+| `GET` | `/api/gmirs/user/:id` | JWT 登录 | ===== 单成员档案（贡献点明细分组 + 处分记录 + 防伪验证码） ===== / 安全约束：必须登录；非本人且非管理员只返回公开部分 / （昵称/头像/游戏ID/世代/余额总量），邮箱、贡献点明细、处分记录、防伪码不下发。 |
 | `GET` | `/api/gmirs/verify` | 公开 | ===== 验证码查伪：校验某档案上的验证码是否真实有效 ===== |
+
+## /api/launcher-api （挂载路径未在 server.js 找到，按文件名推测）
+
+文件：`routes/launcher-api.js`（4 个端点）
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| `POST` | `/api/launcher-api/ask` | JWT 登录 | — |
+| `POST` | `/api/launcher-api/heartbeat` | JWT 登录 | — |
+| `GET` | `/api/launcher-api/profile` | JWT 登录 | — |
+| `GET` | `/api/launcher-api/sync` | JWT 登录 | — |
 
 ## /launcher
 
@@ -276,13 +441,79 @@
 |---|---|---|---|
 | `GET` | `/launcher/home.xaml` | 公开 | — |
 
+## /api/market
+
+文件：`routes/market.js`（59 个端点）
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| `GET` | `/api/market/admin/archives` | JWT 登录 | — |
+| `GET` | `/api/market/admin/audit` | JWT 登录 | — |
+| `POST` | `/api/market/admin/categories` | JWT 登录 | — |
+| `DELETE` | `/api/market/admin/categories/:id` | JWT 登录 | — |
+| `GET` | `/api/market/admin/config` | JWT 登录 | — |
+| `PUT` | `/api/market/admin/config` | JWT 登录 | — |
+| `POST` | `/api/market/admin/config/simulate` | JWT 登录 | — |
+| `GET` | `/api/market/admin/disputes` | JWT 登录 | — |
+| `POST` | `/api/market/admin/disputes/:id/resolve` | JWT 登录 | — |
+| `GET` | `/api/market/admin/finance` | JWT 登录 | — |
+| `POST` | `/api/market/admin/finance/adjust` | JWT 登录 | — |
+| `POST` | `/api/market/admin/jobs/run` | JWT 登录 | — |
+| `POST` | `/api/market/admin/notify/dispatch` | JWT 登录 | — |
+| `GET` | `/api/market/admin/notify/events` | JWT 登录 | — |
+| `GET` | `/api/market/admin/orders` | JWT 登录 | — |
+| `POST` | `/api/market/admin/orders/:id/refund` | JWT 登录 | — |
+| `GET` | `/api/market/admin/reconcile` | JWT 登录 | — |
+| `GET` | `/api/market/admin/stores` | JWT 登录 | — |
+| `POST` | `/api/market/admin/stores/:id/review` | JWT 登录 | — |
+| `POST` | `/api/market/admin/stores/:id/status` | JWT 登录 | — |
+| `GET` | `/api/market/config` | 公开 | — |
+| `GET` | `/api/market/favorites` | JWT 登录 | — |
+| `POST` | `/api/market/favorites` | JWT 登录 | — |
+| `DELETE` | `/api/market/favorites/:type/:id` | JWT 登录 | — |
+| `GET` | `/api/market/map` | 登录可选 | — |
+| `GET` | `/api/market/map/art.png` | 公开 | — |
+| `GET` | `/api/market/merchant/finance` | JWT 登录 | — |
+| `DELETE` | `/api/market/merchant/locations/:id` | JWT 登录 | — |
+| `PUT` | `/api/market/merchant/locations/:id` | JWT 登录 | — |
+| `GET` | `/api/market/merchant/orders` | JWT 登录 | — |
+| `POST` | `/api/market/merchant/orders/:id/deliver` | JWT 登录 | — |
+| `GET` | `/api/market/merchant/products` | JWT 登录 | — |
+| `POST` | `/api/market/merchant/products` | JWT 登录 | — |
+| `DELETE` | `/api/market/merchant/products/:id` | JWT 登录 | — |
+| `PUT` | `/api/market/merchant/products/:id` | JWT 登录 | — |
+| `POST` | `/api/market/merchant/refunds/:id/:action` | JWT 登录 | — |
+| `GET` | `/api/market/merchant/reviews` | JWT 登录 | — |
+| `POST` | `/api/market/merchant/reviews/:id/reply` | JWT 登录 | — |
+| `POST` | `/api/market/merchant/reviews/:id/status` | JWT 登录 | — |
+| `GET` | `/api/market/merchant/stores` | JWT 登录 | — |
+| `POST` | `/api/market/merchant/stores` | JWT 登录 | — |
+| `PUT` | `/api/market/merchant/stores/:id` | JWT 登录 | — |
+| `POST` | `/api/market/merchant/stores/:id/locations` | JWT 登录 | — |
+| `POST` | `/api/market/merchant/stores/:id/renew` | JWT 登录 | — |
+| `POST` | `/api/market/merchant/stores/:id/status` | JWT 登录 | — |
+| `POST` | `/api/market/merchant/verify` | JWT 登录 | — |
+| `GET` | `/api/market/orders` | JWT 登录 | — |
+| `POST` | `/api/market/orders` | JWT 登录 | — |
+| `GET` | `/api/market/orders/:id` | JWT 登录 | — |
+| `POST` | `/api/market/orders/:id/cancel` | JWT 登录 | — |
+| `POST` | `/api/market/orders/:id/confirm` | JWT 登录 | — |
+| `POST` | `/api/market/orders/:id/dispute` | JWT 登录 | — |
+| `POST` | `/api/market/orders/:id/refund` | JWT 登录 | — |
+| `POST` | `/api/market/orders/:id/regen-code` | JWT 登录 | — |
+| `GET` | `/api/market/products` | 登录可选 | — |
+| `GET` | `/api/market/products/:id` | 登录可选 | — |
+| `POST` | `/api/market/reviews` | JWT 登录 | — |
+| `GET` | `/api/market/stores` | 登录可选 | — |
+| `GET` | `/api/market/stores/:id` | 登录可选 | — |
+
 ## /api/mc
 
 文件：`routes/mc.js`（3 个端点）
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
-| `GET` | `/api/mc/servers` | 公开 | — |
+| `GET` | `/api/mc/servers` | 公开 | 公开：只回 key/label（给首页/机器人做展示用） / 管理员：额外回 host/port（仅登录且 level>=1 才下发，避免公网直接拿到真实 IP/端口） |
 | `GET` | `/api/mc/status` | 公开 | — |
 | `GET` | `/api/mc/status-detail` | 管理员（需 JWT） | — |
 
@@ -331,15 +562,48 @@
 
 ## /api/oauth
 
-文件：`routes/oauth.js`（5 个端点）
+文件：`routes/oauth.js`（15 个端点）
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
-| `GET` | `/api/oauth/authorize` | 公开 | OAuth 授权页面 / GET /api/oauth/authorize / 参数：client_id, redirect_uri, response_type=code, state |
-| `POST` | `/api/oauth/authorize` | 公开 | 同意授权，生成授权码 / POST /api/oauth/authorize |
-| `POST` | `/api/oauth/token` | 公开 | 使用授权码换取访问令牌 / POST /api/oauth/token / 参数：code, client_id, client_secret, redirect_uri, grant_type=authorization_code |
-| `GET` | `/api/oauth/userinfo` | 公开 | 获取用户详细信息 / GET /api/oauth/userinfo |
-| `GET` | `/api/oauth/verify` | 公开 | 验证访问令牌 / GET /api/oauth/verify |
+| `GET` | `/api/oauth/audit` | 公开 | — |
+| `GET` | `/api/oauth/authorize` | 公开 | — |
+| `POST` | `/api/oauth/authorize` | JWT 登录 | — |
+| `GET` | `/api/oauth/clients` | 公开 | — |
+| `POST` | `/api/oauth/clients` | 公开 | — |
+| `DELETE` | `/api/oauth/clients/:id` | 公开 | — |
+| `PUT` | `/api/oauth/clients/:id` | 公开 | — |
+| `POST` | `/api/oauth/clients/:id/rotate-secret` | 公开 | — |
+| `GET` | `/api/oauth/member` | 公开 | — |
+| `GET` | `/api/oauth/mod-callback` | 公开 | GET /api/oauth/mod-callback / 公共客户端（玄剑地图模组、PCL2 定制版等）的固定回调页： / 浏览器完成授权后被重定向到这里，页面把 code / state 展示给用户复制回客户端。 / 只展示、不兑换令牌（PKCE code_verifier 只存在于客户端本地）。 |
+| `POST` | `/api/oauth/revoke` | 公开 | — |
+| `GET` | `/api/oauth/scopes` | 公开 | — |
+| `POST` | `/api/oauth/token` | 公开 | — |
+| `GET` | `/api/oauth/userinfo` | 公开 | — |
+| `GET` | `/api/oauth/verify` | 公开 | 成员判定逻辑收敛到 lib/member.js（启动器门禁、CDN 鉴权共用同一口径） |
+
+## /api/packs （挂载路径未在 server.js 找到，按文件名推测）
+
+文件：`routes/packs.js`（16 个端点）
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| `GET` | `/api/packs/` | 登录可选 | — |
+| `POST` | `/api/packs/` | 公开 | — |
+| `DELETE` | `/api/packs/:id` | 公开 | — |
+| `PUT` | `/api/packs/:id` | 公开 | — |
+| `POST` | `/api/packs/:id/versions` | 公开 | — |
+| `DELETE` | `/api/packs/:id/versions/:versionId` | 公开 | — |
+| `GET` | `/api/packs/:slug` | 登录可选 | — |
+| `POST` | `/api/packs/:slug/versions/:versionId/download` | 登录可选 | — |
+| `POST` | `/api/packs/admin/:id/review` | 公开 | — |
+| `GET` | `/api/packs/admin/index/preview` | 公开 | — |
+| `POST` | `/api/packs/admin/index/publish` | 公开 | — |
+| `GET` | `/api/packs/admin/queue` | 公开 | — |
+| `POST` | `/api/packs/admin/versions/:versionId/review` | 公开 | — |
+| `GET` | `/api/packs/facets` | 公开 | — |
+| `GET` | `/api/packs/index.json` | 公开 | PCL 的默认清单地址仍指向 mc-cdn 的 mods/packs/index.json。 / 这个接口给出「同一份内容」，方便运营核对与一键发布。 / 格式兼容 ModPackList.vb：数组或 { packs: [...] } 都能解析，这里用后者。 |
+| `GET` | `/api/packs/mine/list` | JWT 登录 | — |
 
 ## /api/password
 
@@ -412,6 +676,31 @@
 | `DELETE` | `/api/paygate/sites/:id` | 管理员（需 JWT） | 删除站点 |
 | `PUT` | `/api/paygate/sites/:id` | 管理员（需 JWT） | 编辑站点 |
 
+## /api/permissions （挂载路径未在 server.js 找到，按文件名推测）
+
+文件：`routes/permissions.js`（18 个端点）
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| `GET` | `/api/permissions/audit` | 公开 | — |
+| `GET` | `/api/permissions/me` | JWT 登录 | — |
+| `GET` | `/api/permissions/registry` | 公开 | — |
+| `POST` | `/api/permissions/registry/sync` | 公开 | — |
+| `GET` | `/api/permissions/roles` | 公开 | — |
+| `POST` | `/api/permissions/roles` | 公开 | — |
+| `GET` | `/api/permissions/roles/:id` | 公开 | — |
+| `PUT` | `/api/permissions/roles/:id` | 公开 | — |
+| `GET` | `/api/permissions/roles/:id/members` | 公开 | — |
+| `POST` | `/api/permissions/roles/:id/members` | 公开 | — |
+| `DELETE` | `/api/permissions/roles/:id/members/:userId` | 公开 | — |
+| `PUT` | `/api/permissions/roles/:id/permissions` | 公开 | — |
+| `POST` | `/api/permissions/roles/:id/status` | 公开 | — |
+| `GET` | `/api/permissions/templates` | 公开 | — |
+| `GET` | `/api/permissions/users/:id/permissions` | 公开 | — |
+| `GET` | `/api/permissions/users/:id/roles` | 公开 | — |
+| `PUT` | `/api/permissions/users/:id/roles` | 公开 | — |
+| `GET` | `/api/permissions/users/search` | 公开 | — |
+
 ## /api/player-tasks
 
 文件：`routes/player-tasks.js`（6 个端点）
@@ -481,6 +770,15 @@
 | `GET` | `/api/qqbot/pay/records` | 公开 | 查询某 QQ 的支付记录（仅限本人，只读） / GET /records?qq=...&limit=20 |
 | `GET` | `/api/qqbot/pay/render-url` | 公开 | 渲染图片的签名短链接（QQ 取图不带请求头，所以不能直接用带鉴权的图片接口） / GET /api/qqbot/pay/render-url?kind=summary |
 
+## /api/qqbot/rag
+
+文件：`routes/qqbot-rag.js`（2 个端点）
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| `POST` | `/api/qqbot/rag/ask` | 公开 | — |
+| `GET` | `/api/qqbot/rag/health` | 公开 | — |
+
 ## /api/qqbot
 
 文件：`routes/qqbot.js`（7 个端点）
@@ -494,6 +792,14 @@
 | `POST` | `/api/qqbot/task-complete` | 公开 | ===== 机器人：玩家任务完成验证码（接取者私聊提交，bot token） ===== |
 | `GET` | `/api/qqbot/user` | 公开 | ===== 机器人：按 QQ 查绑定用户（供 #查自己） ===== |
 | `POST` | `/api/qqbot/verify-code` | 公开 | ===== 机器人：核销码验证（群内普通成员可查，bot token） ===== |
+
+## /api/rag
+
+文件：`routes/rag.js`（1 个端点）
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| `POST` | `/api/rag/retrieve` | JWT 登录 | POST /api/rag/retrieve / body: { query, topK? } |
 
 ## /api/rankings
 
@@ -530,12 +836,13 @@
 
 ## /api/skins
 
-文件：`routes/skins.js`（3 个端点）
+文件：`routes/skins.js`（4 个端点）
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
 | `DELETE` | `/api/skins/` | JWT 登录 | 移除自己的皮肤（清空 skin_path 并删除文件） |
 | `POST` | `/api/skins/` | JWT 登录 | 上传自己的皮肤 |
+| `GET` | `/api/skins/lookup` | 公开 | — |
 | `GET` | `/api/skins/random` | 公开 | 随机皮肤池：返回一个随机用户的皮肤及其名字（游戏ID 留空时用用户名） |
 
 ## /api/stock （未挂载）
@@ -558,6 +865,18 @@
 | `GET` | `/api/stock/stocks/all` | 管理员（需 JWT） | — |
 | `GET` | `/api/stock/transactions` | JWT 登录 | — |
 | `POST` | `/api/stock/trigger-update` | 管理员（需 JWT） | — |
+
+## /api/submissions
+
+文件：`routes/submissions.js`（5 个端点）
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| `GET` | `/api/submissions/` | JWT 登录 | — |
+| `POST` | `/api/submissions/` | JWT 登录 | — |
+| `DELETE` | `/api/submissions/:id` | JWT 登录 | — |
+| `GET` | `/api/submissions/:id` | JWT 登录 | — |
+| `GET` | `/api/submissions/mine` | JWT 登录 | — |
 
 ## /api/tasks
 
@@ -622,42 +941,59 @@
 
 ## /api/upload
 
-文件：`routes/upload.js`（4 个端点）
+文件：`routes/upload.js`（7 个端点）
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
 | `POST` | `/api/upload/image` | JWT 登录 | 上传图片 |
 | `POST` | `/api/upload/images` | JWT 登录 | 上传多张图片 |
+| `DELETE` | `/api/upload/object` | JWT 登录 | 删除已上传对象（仅自己目录；管理员可删任意合法前缀） / body: { key } |
+| `POST` | `/api/upload/pack-token` | 公开 | 生成整合包（.mrpack）上传凭证（前端 XHR 直传，最大 512MB） / 只有具备 packs.upload 的账号能拿到凭证；对象 Key 固定落在 packs/ 前缀， / 服务端在挂载版本时会再校验一次前缀，避免把任意 CDN 对象挂成整合包。 |
+| `POST` | `/api/upload/pressroom-token` | JWT 登录 | 生成 Pressroom 素材上传凭证（图片/文档，最大 20MB） / 供北域出版工坊（Northland Pressroom）直接上传素材，需要 assets:write； / 站内登录令牌不受 scope 限制，保持既有行为。 |
 | `POST` | `/api/upload/projection-token` | JWT 登录 | 生成投影文件（.litematic）上传凭证（前端 XHR 直传，最大 20MB） |
-| `POST` | `/api/upload/token` | JWT 登录 | 生成七牛云上传凭证（前端 XHR 直传，带进度回调） |
+| `POST` | `/api/upload/token` | JWT 登录 | 生成七牛直传凭证（前端 XHR 直传，带进度回调） / body: { kind, filename } |
 
 ## /api/wiki
 
-文件：`routes/wiki.js`（24 个端点）
+文件：`routes/wiki.js`（38 个端点）
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
 | `GET` | `/api/wiki/` | 登录可选 | — |
-| `POST` | `/api/wiki/` | 管理员（需 JWT） | — |
-| `DELETE` | `/api/wiki/:id` | 超级管理员（需 JWT） | — |
-| `PUT` | `/api/wiki/:id` | 管理员（需 JWT） | — |
-| `POST` | `/api/wiki/:id/archive` | 管理员（需 JWT） | — |
-| `POST` | `/api/wiki/:id/publish` | 管理员（需 JWT） | — |
-| `POST` | `/api/wiki/:id/restore` | 管理员（需 JWT） | — |
-| `POST` | `/api/wiki/:id/revisions/:revisionId/restore` | 管理员（需 JWT） | — |
+| `POST` | `/api/wiki/` | JWT 登录 | — |
+| `DELETE` | `/api/wiki/:id` | 公开 | — |
+| `PUT` | `/api/wiki/:id` | JWT 登录 | — |
+| `POST` | `/api/wiki/:id/archive` | 公开 | — |
+| `POST` | `/api/wiki/:id/publish` | 公开 | — |
+| `POST` | `/api/wiki/:id/restore` | 公开 | — |
+| `POST` | `/api/wiki/:id/revisions/:revisionId/restore` | 公开 | — |
 | `GET` | `/api/wiki/:slug` | 登录可选 | — |
 | `GET` | `/api/wiki/:slug/history` | 登录可选 | — |
 | `GET` | `/api/wiki/:slug/history/:revisionId` | 登录可选 | — |
 | `GET` | `/api/wiki/:slug/related` | 登录可选 | — |
-| `GET` | `/api/wiki/admin/pages` | 管理员（需 JWT） | — |
-| `GET` | `/api/wiki/admin/revisions` | 管理员（需 JWT） | — |
+| `GET` | `/api/wiki/admin/pages` | 公开 | — |
+| `GET` | `/api/wiki/admin/revisions` | 公开 | — |
+| `GET` | `/api/wiki/card/:slug.png` | 公开 | GET /api/wiki/card/:slug.png / 公开只读（内容本就是已发布的公开词条，QQ 取图不带请求头，与 #help 卡片一致）。 / 只出已发布页；按 slug+updated_at 内存缓存；1 分钟 60 次限流。 |
 | `GET` | `/api/wiki/categories` | 登录可选 | — |
-| `POST` | `/api/wiki/categories` | 管理员（需 JWT） | — |
-| `DELETE` | `/api/wiki/categories/:id` | 超级管理员（需 JWT） | — |
-| `PUT` | `/api/wiki/categories/:id` | 管理员（需 JWT） | — |
+| `POST` | `/api/wiki/categories` | 公开 | — |
+| `DELETE` | `/api/wiki/categories/:id` | 公开 | — |
+| `PUT` | `/api/wiki/categories/:id` | 公开 | — |
 | `GET` | `/api/wiki/categories/:slug` | 登录可选 | — |
-| `GET` | `/api/wiki/id/:id` | 管理员（需 JWT） | — |
-| `POST` | `/api/wiki/preview` | 管理员（需 JWT） | — |
+| `DELETE` | `/api/wiki/comments/:id` | JWT 登录 | — |
+| `GET` | `/api/wiki/id/:id` | JWT 登录 | — |
+| `GET` | `/api/wiki/pages/:id/comments` | 登录可选 | — |
+| `POST` | `/api/wiki/pages/:id/comments` | JWT 登录 | — |
+| `POST` | `/api/wiki/preview` | JWT 登录 | — |
+| `GET` | `/api/wiki/review-config` | 公开 | — |
+| `PUT` | `/api/wiki/review-config` | 公开 | — |
+| `POST` | `/api/wiki/review-config/test` | 公开 | — |
 | `GET` | `/api/wiki/search` | 登录可选 | — |
-| `GET` | `/api/wiki/slug-suggest` | 管理员（需 JWT） | — |
-| `GET` | `/api/wiki/stats` | 管理员（需 JWT） | — |
+| `GET` | `/api/wiki/slug-suggest` | 公开 | — |
+| `GET` | `/api/wiki/stats` | 公开 | — |
+| `GET` | `/api/wiki/submissions` | 公开 | — |
+| `GET` | `/api/wiki/submissions/:id` | 公开 | — |
+| `POST` | `/api/wiki/submissions/:id/approve` | 公开 | — |
+| `POST` | `/api/wiki/submissions/:id/reject` | 公开 | — |
+| `POST` | `/api/wiki/submissions/:id/reward` | 公开 | — |
+| `GET` | `/api/wiki/submissions/mine` | JWT 登录 | — |
+| `GET` | `/api/wiki/submissions/pending-count` | 公开 | — |
