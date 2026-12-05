@@ -6,6 +6,7 @@ import { useServerData } from '../context/ServerDataContext';
 import { useToast } from '../components/UI';
 import Lightbox from '../components/Lightbox';
 import LitematicViewer from '../components/LitematicViewer';
+import RagMarkdown from '../components/RagMarkdown';
 import { setPageSeo, plainText } from '../lib/seo';
 import { formatDate, TYPE_META, parseTags, requireLogin, normalizeRichContent } from '../utils';
 
@@ -299,7 +300,12 @@ export default function PostDetail() {
         </div>
 
         <div className="rich-content" onClick={openRichImage}>
-          <div dangerouslySetInnerHTML={{ __html: normalizeRichContent(post.content) }} />
+          {/* 正文若是纯 Markdown（不含 HTML 标签）就走 Markdown 渲染，否则按富文本 HTML 渲染 */}
+          {/<[a-zA-Z][^>]*>/.test(post.content || '') ? (
+            <div dangerouslySetInnerHTML={{ __html: normalizeRichContent(post.content) }} />
+          ) : (
+            <RagMarkdown text={post.content} />
+          )}
         </div>
 
         {post.images && post.images.length > 0 && (
