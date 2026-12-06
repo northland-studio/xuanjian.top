@@ -1,0 +1,354 @@
+/* 后台「投稿管理」面板 —— 前缀 sa- 与全局类隔离 */
+.sa-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sa-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sa-filters {
+  display: flex;
+  gap: 6px;
+}
+
+.sa-chip {
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.sa-chip:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.sa-chip.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.sa-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 260px;
+}
+
+.sa-search .input {
+  flex: 1;
+  min-width: 180px;
+}
+
+.sa-alert {
+  padding: 9px 12px;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--border));
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  color: var(--danger);
+  font-size: 13px;
+}
+
+/* ---------- 表格 ---------- */
+.sa-table-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-x: auto;
+  background: var(--card);
+}
+
+.sa-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.sa-table th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  white-space: nowrap;
+}
+
+.sa-table td {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.sa-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.sa-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--primary) 4%, transparent);
+}
+
+.sa-col-main {
+  min-width: 260px;
+  max-width: 460px;
+}
+
+.sa-col-author,
+.sa-col-files,
+.sa-col-time {
+  white-space: nowrap;
+}
+
+.sa-col-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.sa-col-actions .btn + .btn {
+  margin-left: 6px;
+}
+
+.sa-title {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.sa-title:hover {
+  text-decoration: underline;
+}
+
+.sa-sub {
+  color: var(--text-secondary);
+  font-size: 12px;
+  display: block;
+  margin-top: 3px;
+  line-height: 1.5;
+}
+
+.sa-tags {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--primary);
+  opacity: 0.85;
+}
+
+.sa-status {
+  display: inline-block;
+  font-size: 12px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.sa-status.is-submitted {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+.sa-status.is-withdrawn {
+  color: var(--text-secondary);
+  background: var(--bg);
+  border-color: var(--border);
+}
+
+.sa-empty {
+  text-align: center;
+  color: var(--text-secondary);
+  padding: 28px 0;
+}
+
+/* ---------- 分页 ---------- */
+.sa-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sa-pager-info {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.sa-pager-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sa-page-size {
+  width: auto;
+  min-width: 110px;
+  padding: 5px 8px;
+  font-size: 12.5px;
+}
+
+/* ---------- 详情弹层 ---------- */
+.sa-modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.sa-modal {
+  width: min(820px, 100%);
+  max-height: min(86vh, 900px);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+}
+
+.sa-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sa-modal-head h3 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+.sa-modal-meta {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sa-close {
+  border: 0;
+  background: none;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.sa-close:hover {
+  color: var(--text);
+}
+
+.sa-modal-body {
+  padding: 16px 20px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.sa-modal-summary {
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+.sa-modal-link {
+  margin: 6px 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  word-break: break-all;
+}
+
+.sa-modal-content {
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.sa-modal-images {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.sa-modal-images img {
+  width: 100%;
+  height: 110px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  transition: transform 0.15s ease;
+}
+
+.sa-modal-images img:hover {
+  transform: scale(1.02);
+}
+
+.sa-modal-files {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  font-size: 13px;
+}
+
+.sa-modal-files li {
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sa-modal-files li:last-child {
+  border-bottom: 0;
+}
+
+.sa-modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+
+@media (max-width: 720px) {
+  .sa-col-author,
+  .sa-col-time {
+    display: none;
+  }
+  .sa-modal {
+    max-height: 92vh;
+  }
+}

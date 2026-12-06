@@ -221,8 +221,12 @@ router.get('/', authMiddleware, requireScope('submissions:read'), async (req, re
         const where = [];
         const params = [];
 
+        // 管理员 / Pressroom（OAuth）可以看全部状态；普通会员只看自己的「已提交」
+        const isManager = req.tokenType === 'oauth' || Number(req.userLevel || 0) >= 1;
         const status = String(req.query.status || '').trim();
-        if (status && ['submitted', 'withdrawn'].includes(status)) {
+        if (status === 'all' && isManager) {
+            // 不加状态条件
+        } else if (status && ['submitted', 'withdrawn'].includes(status)) {
             where.push('s.status = ?');
             params.push(status);
         } else {
@@ -331,6 +335,36 @@ router.delete('/:id', authMiddleware, async (req, res) => {
     } catch (e) {
         logger.error('撤回投稿失败:', e);
         res.status(500).json({ error: '撤回投稿失败' });
+    }
+});
+
+/** 管理员切换投稿状态（撤回 / 恢复），不做物理删除 */
+router.patch('/:id', authMiddleware, async (req, res) => {
+    try {
+        const id = parseInt(req.params.id, 10);
+        if (!Number.isFinite(id)) return res.status(400).json({ error: '投稿 ID 不合法' });
+
+        if (Number(req.userLevel || 0) < 1) {
+            return res.status(403).json({ error: '没有管理投稿的权限' });
+        }
+
+        const status = String((req.body && req.body.status) || '').trim();
+        if (!['submitted', 'withdrawn'].includes(status)) {
+            return res.status(400).json({ error: '状态只能是 submitted 或 withdrawn' });
+        }
+
+        const row = await db.get('SELECT id, status FROM pressroom_submissions WHERE id = ?', [id]);
+        if (!row) return res.status(404).json({ error: '投稿不存在' });
+        if (row.status === status) return res.json({ ok: true, id, status });
+
+        await db.run(
+            `UPDATE pressroom_submissions SET status = ?, updated_at = ? WHERE id = ?`,
+            [status, db.getLocalTimestamp(), id]
+        );
+        res.json({ ok: true, id, status });
+    } catch (e) {
+        logger.error('切换投稿状态失败:', e);
+        res.status(500).json({ error: '切换投稿状态失败' });
     }
 });
 
