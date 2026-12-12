@@ -189,6 +189,233 @@ function basicAuth(req) {
     } catch { return null; }
 }
 
+/* ---------- 七牛 SDK（镜像 CDN 版本管理） ---------- */
+/** 优先从 MIRROR_NODE_MODULES 解析 qiniu，避免部署目录与脚本目录不一致时 require 失败 */
+function loadQiniuSdk() {
+    const dirs = [process.env.MIRROR_NODE_MODULES, path.join(__dirname, 'node_modules')].filter(Boolean);
+    for (const dir of dirs) {
+        try { return require(path.join(dir, 'qiniu')); } catch { /* 换下一个 */ }
+    }
+    try { return require('qiniu'); } catch { return null; }
+}
+
+const qiniuSdk = loadQiniuSdk();
+const BUCKET = process.env.MIRROR_BUCKET || 'xuanjian-mc-mirror';
+const CDN_DOMAIN = (process.env.MIRROR_DOMAIN || 'https://mc-cdn.xuanjian.top').replace(/\/+$/, '');
+const MANIFEST_KEYS = ['version_manifest.json', 'mc/game/version_manifest_v2.json'];
+
+let qiniuMac = null;
+let bucketManager = null;
+let formUploader = null;
+let cdnManager = null;
+
+if (qiniuSdk && process.env.QINIU_ACCESS_KEY && process.env.QINIU_SECRET_KEY) {
+    qiniuMac = new qiniuSdk.auth.digest.Mac(process.env.QINIU_ACCESS_KEY, process.env.QINIU_SECRET_KEY);
+    const cfg = new qiniuSdk.conf.Config();
+    if (qiniuSdk.zone && qiniuSdk.zone.Zone_as0) cfg.zone = qiniuSdk.zone.Zone_as0;
+    bucketManager = new qiniuSdk.rs.BucketManager(qiniuMac, cfg);
+    formUploader = new qiniuSdk.form_up.FormUploader(cfg);
+    try { cdnManager = new qiniuSdk.cdn.CdnManager(qiniuMac); } catch { cdnManager = null; }
+}
+const CDN_READY = Boolean(bucketManager);
+
+/** 列出 bucket 指定前缀下全部对象（分页聚合） */
+function listPrefixAll(prefix) {
+    return new Promise((resolve, reject) => {
+        let marker = '';
+        const items = [];
+        const step = () => {
+            bucketManager.listPrefix(BUCKET, { prefix, marker, limit: 1000 }, (err, body) => {
+                if (err) return reject(err);
+                (body.items || []).forEach((it) => items.push(it));
+                if (!body.isEOF && body.marker) { marker = body.marker; step(); }
+                else resolve(items);
+            });
+        };
+        step();
+    });
+}
+
+/** 批量删除（七牛 batch 单次最多 1000 条） */
+function batchDeleteKeys(items) {
+    return new Promise((resolve, reject) => {
+        let cursor = 0;
+        let removed = 0;
+        const step = () => {
+            if (cursor >= items.length) return resolve(removed);
+            const slice = items.slice(cursor, cursor + 1000);
+            cursor += slice.length;
+            const ops = slice.map((it) => qiniuSdk.rs.deleteOp(BUCKET, it.key));
+            bucketManager.batch(ops, (err) => {
+                if (err) return reject(err);
+                removed += slice.length;
+                step();
+            });
+        };
+        step();
+    });
+}
+
+function uploadJsonObject(key, buf) {
+    return new Promise((resolve, reject) => {
+        const token = new qiniuSdk.rs.PutPolicy({ scope: `${BUCKET}:${key}` }).uploadToken(qiniuMac);
+        const extra = new qiniuSdk.form_up.PutExtra();
+        extra.mimeType = 'application/json';
+        formUploader.put(token, key, buf, extra, (err, body, info) => {
+            if (err) return reject(err);
+            if (info && info.statusCode === 200) return resolve(body);
+            reject(new Error('上传 ' + (info ? info.statusCode : '?') + ' ' + JSON.stringify(body).slice(0, 200)));
+        });
+    });
+}
+
+function purgeCdnUrls(urls) {
+    if (!cdnManager) return Promise.resolve({ ok: false, error: 'CDN 刷新接口不可用' });
+    return new Promise((resolve) => {
+        cdnManager.refreshUrls(urls, (err, body, info) => {
+            if (err) return resolve({ ok: false, error: err.message || String(err) });
+            const status = info && info.statusCode;
+            resolve({ ok: status === 200, status, code: body && body.code, error: status === 200 ? undefined : JSON.stringify(body || {}).slice(0, 200) });
+        });
+    });
+}
+
+/** 读取线上清单（加时间戳绕过 CDN 缓存） */
+async function readManifestLive() {
+    try { return await fetchJson(`${CDN_DOMAIN}/version_manifest.json?t=${Date.now()}`); } catch { return null; }
+}
+
+/** 汇总镜像内容：按 version/ 前缀聚合成版本列表，并统计 maven/assets 共享对象 */
+async function cdnSummary() {
+    if (!CDN_READY) throw new Error('未配置七牛密钥（QINIU_ACCESS_KEY / QINIU_SECRET_KEY），无法读取镜像');
+    const [verItems, mavenItems, assetItems] = await Promise.all([
+        listPrefixAll('version/'),
+        listPrefixAll('maven/'),
+        listPrefixAll('assets/')
+    ]);
+
+    const grouped = new Map();
+    for (const it of verItems) {
+        const parts = String(it.key).split('/');
+        const id = parts[1];
+        if (!id) continue;
+        const rec = grouped.get(id) || { id, files: 0, bytes: 0, lastTime: 0, hasJson: false, hasJar: false };
+        rec.files += 1;
+        rec.bytes += Number(it.fsize || 0);
+        rec.lastTime = Math.max(rec.lastTime, Math.round(Number(it.putTime || 0) / 10000));
+        if (parts[2] === 'json') rec.hasJson = true;
+        else if (parts[2] && parts[2].endsWith('.jar')) rec.hasJar = true;
+        grouped.set(id, rec);
+    }
+
+    const manifest = await readManifestLive();
+    const latest = (manifest && manifest.latest) || {};
+    const types = new Map(((manifest && manifest.versions) || []).map((v) => [v.id, v.type]));
+
+    const versions = [...grouped.values()]
+        .map((r) => ({
+            ...r,
+            type: types.get(r.id) || 'unknown',
+            latestRelease: r.id === latest.release,
+            latestSnapshot: r.id === latest.snapshot,
+            url: `${CDN_DOMAIN}/version/${r.id}/json`
+        }))
+        .sort((a, b) => (b.lastTime || 0) - (a.lastTime || 0) || String(a.id).localeCompare(String(b.id)));
+
+    const sum = (arr) => arr.reduce((acc, it) => {
+        acc.files += 1;
+        acc.bytes += Number(it.fsize || 0);
+        return acc;
+    }, { files: 0, bytes: 0 });
+
+    return {
+        bucket: BUCKET,
+        domain: CDN_DOMAIN,
+        ready: true,
+        manifestVersionCount: ((manifest && manifest.versions) || []).length,
+        latest: { release: latest.release || '', snapshot: latest.snapshot || '' },
+        versions,
+        totals: {
+            version: sum(verItems),
+            maven: sum(mavenItems),
+            assets: sum(assetItems),
+            files: verItems.length + mavenItems.length + assetItems.length,
+            bytes: [...verItems, ...mavenItems, ...assetItems].reduce((a, it) => a + Number(it.fsize || 0), 0)
+        }
+    };
+}
+
+/** 依据 bucket 现有 version/ 前缀重建版本清单，并刷新 CDN 缓存 */
+async function rebuildManifest() {
+    if (!CDN_READY) throw new Error('未配置七牛密钥，无法重建清单');
+    const items = await listPrefixAll('version/');
+    const ids = [...new Set(items.map((it) => String(it.key).split('/')[1]).filter(Boolean))];
+    if (!ids.length) throw new Error('镜像里没有任何版本，拒绝写入空清单');
+
+    const official = await fetchJson('https://piston-meta.mojang.com/mc/game/version_manifest_v2.json');
+    const meta = new Map(((official && official.versions) || []).map((v) => [v.id, v]));
+
+    const versions = ids
+        .filter((id) => meta.has(id))
+        .map((id) => {
+            const v = meta.get(id);
+            return {
+                id,
+                type: v.type,
+                releaseTime: v.releaseTime,
+                time: v.time,
+                url: `${CDN_DOMAIN}/version/${id}/json`,
+                sha1: v.sha1,
+                complianceLevel: 1
+            };
+        })
+        .sort((a, b) => String(b.releaseTime).localeCompare(String(a.releaseTime)));
+
+    if (!versions.length) throw new Error('镜像里的版本都不在官方清单中，拒绝写入');
+
+    const releases = versions.filter((v) => v.type === 'release');
+    const snapshots = versions.filter((v) => v.type === 'snapshot');
+    const out = {
+        latest: {
+            release: (releases[0] || versions[0]).id,
+            snapshot: (snapshots[0] || releases[0] || versions[0]).id
+        },
+        versions
+    };
+    const buf = Buffer.from(JSON.stringify(out, null, 2));
+    for (const key of MANIFEST_KEYS) await uploadJsonObject(key, buf);
+    const purge = await purgeCdnUrls(MANIFEST_KEYS.map((k) => `${CDN_DOMAIN}/${k}`));
+    return { count: versions.length, bytes: buf.length, latest: out.latest, purge };
+}
+
+/** 删除一个已同步版本：删 version/<id>/ 全部对象 → 重建清单 → 刷 CDN */
+async function deleteMirrorVersion(rawId, force) {
+    if (!CDN_READY) throw new Error('未配置七牛密钥，无法删除');
+    const id = String(rawId || '').trim();
+    if (!/^[A-Za-z0-9._-]{1,40}$/.test(id)) throw new Error('版本号不合法');
+
+    const items = await listPrefixAll(`version/${id}/`);
+    if (!items.length) throw new Error('镜像里没有这个版本：' + id);
+
+    const manifest = await readManifestLive();
+    const latest = (manifest && manifest.latest) || {};
+    const isLatestRelease = id === latest.release;
+    const isLatestSnapshot = id === latest.snapshot;
+    if (!force && (isLatestRelease || isLatestSnapshot)) {
+        const err = new Error(
+            `「${id}」是当前清单的 latest.${isLatestRelease ? 'release' : 'snapshot'}，删掉会让启动器默认版本失效；确认要删请勾选「强制」`
+        );
+        err.needForce = true;
+        throw err;
+    }
+
+    const bytes = items.reduce((a, it) => a + Number(it.fsize || 0), 0);
+    await batchDeleteKeys(items);
+    const rebuilt = await rebuildManifest().catch((e) => ({ error: e.message }));
+    log(`已删除镜像版本 ${id}：${items.length} 个文件，${(bytes / 1048576).toFixed(1)} MB`);
+    return { id, deleted: items.length, bytes, manifest: rebuilt };
+}
+
 /* ---------- 状态 ---------- */
 function baseState() {
     return {
@@ -570,6 +797,22 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .hint{color:var(--sub);font-size:12.5px}
 .warn{background:#2a2011;border:1px solid #5c421a;color:#f0c674;border-radius:9px;padding:10px 12px;font-size:13px;margin-bottom:14px}
 a.out{color:var(--sub);font-size:12.5px;text-decoration:none;border-bottom:1px dashed var(--border)}
+.ctable{width:100%;border-collapse:collapse;font-size:13px}
+.ctable th,.ctable td{padding:7px 10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:middle}
+.ctable th{color:var(--sub);font-weight:500;font-size:12px;white-space:nowrap}
+.ctable tbody tr:hover td{background:#11171f}
+.ctable .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ctable .vc{font-weight:600}
+.ctable .sub{color:var(--sub);font-size:11.5px}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;border:1px solid var(--border);color:var(--sub);margin-left:6px}
+.pill.rel{color:#7ee2a8;border-color:#2ea043}
+.pill.snap{color:#f0c674;border-color:#5c421a}
+.pill.lat{color:#8ab4ff;border-color:#1f4b8f}
+.btn-del{background:#3a1414;border:1px solid #6d2020;color:#ff9c9c;border-radius:8px;padding:4px 10px;font-size:12px;cursor:pointer}
+.btn-del:hover{background:#4a1a1a}
+.btn-del[disabled]{opacity:.45;cursor:not-allowed}
+.cdn-total{display:flex;gap:18px;flex-wrap:wrap;margin:0 0 12px;font-size:12.5px;color:var(--sub)}
+.cdn-total b{color:var(--text);font-variant-numeric:tabular-nums}
 </style></head><body><div class="wrap">
 <header>
   <h1>Minecraft 原版镜像同步</h1>
@@ -625,6 +868,20 @@ a.out{color:var(--sub);font-size:12.5px;text-decoration:none;border-bottom:1px d
 <div class="card">
   <h2>各版本进度</h2>
   <div class="vlist" id="vlist"><span class="hint">尚未开始</span></div>
+</div>
+
+<div class="card">
+  <div class="toolbar">
+    <h2 style="margin:0">镜像版本管理（CDN）</h2>
+    <div class="grow"></div>
+    <span class="hint" id="cdnHint"></span>
+    <label class="chk"><input type="checkbox" id="cdnForce"> 允许删除 latest</label>
+    <button class="ghost" id="cdnReload">刷新列表</button>
+    <button class="ghost" id="cdnManifest">重建版本清单</button>
+  </div>
+  <div class="cdn-total" id="cdnTotal"><span class="hint">加载中…</span></div>
+  <div class="hint" style="margin:0 0 10px">删除只移除 <code>version/&lt;id&gt;/</code>（<code>maven/</code> 与 <code>assets/</code> 是共享对象，不随版本删除）；七牛对象列表有 1–3 秒延迟，删完稍等刷新。</div>
+  <div id="cdnBox"><span class="hint">加载中…</span></div>
 </div>
 
 <div class="card">
@@ -782,6 +1039,130 @@ function api(method, p, body) {
     return r.json();
   });
 }
+
+/* ---------- 镜像 CDN 版本管理 ---------- */
+var cdnData = null;
+var cdnBusy = {};
+
+function bytesText(b) {
+  b = Number(b || 0);
+  if (b >= 1073741824) return (b / 1073741824).toFixed(2) + ' GB';
+  if (b >= 1048576) return (b / 1048576).toFixed(1) + ' MB';
+  if (b >= 1024) return (b / 1024).toFixed(1) + ' KB';
+  return b + ' B';
+}
+function timeText(ms) {
+  if (!ms) return '—';
+  var d = new Date(Number(ms));
+  var p = function (n) { return n < 10 ? '0' + n : '' + n; };
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+function renderCdn(j) {
+  cdnData = j;
+  if (j.error) {
+    $('cdnBox').innerHTML = '<span class="hint">读取失败：' + esc(j.error) + '</span>';
+    $('cdnTotal').innerHTML = '';
+    return;
+  }
+  var t = j.totals || {};
+  $('cdnTotal').innerHTML = [
+    '版本 <b>' + (j.versions || []).length + '</b> 个',
+    '清单内 <b>' + (j.manifestVersionCount || 0) + '</b> 个',
+    'version/ <b>' + bytesText((t.version || {}).bytes) + '</b>（' + fmt((t.version || {}).files) + ' 个文件）',
+    'maven/ <b>' + bytesText((t.maven || {}).bytes) + '</b>',
+    'assets/ <b>' + bytesText((t.assets || {}).bytes) + '</b>',
+    '合计 <b>' + bytesText(t.bytes) + '</b>',
+    'latest：release <b>' + esc((j.latest || {}).release || '—') + '</b> / snapshot <b>' + esc((j.latest || {}).snapshot || '—') + '</b>'
+  ].join(' · ');
+
+  var list = j.versions || [];
+  if (!list.length) { $('cdnBox').innerHTML = '<span class="hint">镜像里还没有任何版本</span>'; return; }
+  var rows = list.map(function (v) {
+    var pills = '';
+    if (v.type === 'release') pills += '<span class="pill rel">正式版</span>';
+    else if (v.type === 'snapshot') pills += '<span class="pill snap">快照</span>';
+    else pills += '<span class="pill">未知</span>';
+    if (v.latestRelease) pills += '<span class="pill lat">latest.release</span>';
+    if (v.latestSnapshot) pills += '<span class="pill lat">latest.snapshot</span>';
+    if (!v.hasJson) pills += '<span class="pill snap">缺 json</span>';
+    return '<tr>'
+      + '<td class="vc">' + esc(v.id) + pills + '</td>'
+      + '<td class="num">' + fmt(v.files) + '</td>'
+      + '<td class="num">' + bytesText(v.bytes) + '</td>'
+      + '<td class="sub">' + timeText(v.lastTime) + '</td>'
+      + '<td><a class="out" href="' + esc(v.url) + '" target="_blank" rel="noopener">json</a></td>'
+      + '<td class="num"><button class="btn-del" data-id="' + esc(v.id) + '"' + (cdnBusy[v.id] ? ' disabled' : '') + '>'
+      + (cdnBusy[v.id] ? '删除中…' : '删除') + '</button></td>'
+      + '</tr>';
+  }).join('');
+
+  $('cdnBox').innerHTML = '<table class="ctable"><thead><tr>'
+    + '<th>版本</th><th class="num">文件</th><th class="num">体积</th><th>最后同步</th><th>清单</th><th></th>'
+    + '</tr></thead><tbody>' + rows + '</tbody></table>';
+
+  [].slice.call($('cdnBox').querySelectorAll('button[data-id]')).forEach(function (b) {
+    b.onclick = function () { deleteCdnVersion(b.getAttribute('data-id')); };
+  });
+}
+
+function loadCdn() {
+  $('cdnHint').textContent = '读取中…';
+  api('GET', '/api/cdn/summary').then(function (j) {
+    $('cdnHint').textContent = j.error ? '' : ('bucket ' + (j.bucket || '') + ' · ' + (j.domain || ''));
+    renderCdn(j);
+  }).catch(function (e) {
+    $('cdnHint').textContent = '';
+    $('cdnBox').innerHTML = '<span class="hint">读取失败：' + esc(e.message) + '</span>';
+  });
+}
+
+function deleteCdnVersion(id) {
+  var force = $('cdnForce').checked;
+  if (!confirm('确定删除镜像里的「' + id + '」吗？\\n会删除 version/' + id + '/ 下的全部文件，并重建版本清单（不可撤销）。')) return;
+  var typed = prompt('为防误删，请输入版本号确认：' + id);
+  if (typed === null) return;
+  if (typed.trim() !== id) { alert('输入的版本号不一致，已取消'); return; }
+
+  cdnBusy[id] = 1;
+  renderCdn(cdnData || {});
+  api('POST', '/api/cdn/delete', { id: id, force: force }).then(function (j) {
+    delete cdnBusy[id];
+    if (j.error) {
+      renderCdn(cdnData || {});
+      alert('删除失败：' + j.error + (j.needForce ? '\\n\\n（该版本是 latest，确需删除请勾选「允许删除 latest」）' : ''));
+      return;
+    }
+    var m = j.manifest || {};
+    alert('已删除「' + id + '」：' + fmt(j.deleted) + ' 个文件，' + bytesText(j.bytes)
+      + (m.count ? '\\n清单已重建：' + m.count + ' 个版本，latest.release=' + m.latest.release : '\\n清单重建失败：' + (m.error || '未知')));
+    // 七牛 listPrefix 有 1–3 秒延迟，稍等再刷新，避免看到已删版本还在列表里
+    $('cdnHint').textContent = '已删除，等待列表刷新…';
+    setTimeout(loadCdn, 3000);
+  }).catch(function (e) {
+    delete cdnBusy[id];
+    renderCdn(cdnData || {});
+    alert('删除失败：' + e.message);
+  });
+}
+
+$('cdnReload').onclick = loadCdn;
+$('cdnManifest').onclick = function () {
+  if (!confirm('按 bucket 现有版本重建 version_manifest.json 与 mc/game/version_manifest_v2.json，并刷新 CDN 缓存？')) return;
+  $('cdnHint').textContent = '重建中…';
+  api('POST', '/api/cdn/manifest').then(function (j) {
+    if (j.error) { alert('重建失败：' + j.error); loadCdn(); return; }
+    alert('清单已重建：' + j.count + ' 个版本，latest.release=' + j.latest.release
+      + '\\n缓存刷新：' + (j.purge && j.purge.ok ? '成功' : '未生效（' + ((j.purge && (j.purge.error || j.purge.code)) || '未知') + '）'));
+    setTimeout(loadCdn, 1500);
+  }).catch(function (e) { alert('重建失败：' + e.message); loadCdn(); });
+};
+loadCdn();
 
 var es = new EventSource(BASE + '/api/events');
 es.onmessage = function (e) {
@@ -996,6 +1377,36 @@ const server = http.createServer(async (req, res) => {
         log('请求停止（来自 ' + ip + '）');
         return sendJson(res, stop());
     }
+
+    /* ---- 镜像 CDN 版本管理 ---- */
+    if (req.method === 'GET' && sub === '/api/cdn/summary') {
+        try {
+            return sendJson(res, await cdnSummary());
+        } catch (e) {
+            return sendJson(res, { error: e.message, ready: CDN_READY }, 502);
+        }
+    }
+    if (req.method === 'POST' && sub === '/api/cdn/manifest') {
+        try {
+            log('请求重建版本清单（来自 ' + ip + '）');
+            const r = await rebuildManifest();
+            log(`版本清单已重建：${r.count} 个版本，latest.release=${r.latest.release}，缓存刷新 ${r.purge && r.purge.ok ? '成功' : '未生效'}`);
+            return sendJson(res, { ok: true, ...r });
+        } catch (e) {
+            return sendJson(res, { error: e.message }, 500);
+        }
+    }
+    if (req.method === 'POST' && sub === '/api/cdn/delete') {
+        if (state.running) return sendJson(res, { error: '正在同步，请先停止同步再删除' }, 409);
+        const j = await readBody(req);
+        log('请求删除镜像版本「' + (j.id || '') + '」（来自 ' + ip + (j.force ? '，强制' : '') + '）');
+        try {
+            return sendJson(res, { ok: true, ...(await deleteMirrorVersion(j.id, Boolean(j.force))) });
+        } catch (e) {
+            return sendJson(res, { error: e.message, needForce: Boolean(e.needForce) }, e.needForce ? 409 : 400);
+        }
+    }
+
     return sendText(res, 404, 'not found');
 });
 
