@@ -3,13 +3,12 @@
  *
  * 功能：
  *  1. 将 data/uploads/skin-*.png（皮肤文件）上传到七牛 backup/skins/<时间戳>/
- *  2. 停止 pm2 → 等待 SQLite WAL 落盘（wal_checkpoint）→ 复制 guild.db → 上传七牛 backup/db/<时间戳>/
- *     → 重启 pm2
+ *  2. 用 sqlite3 .backup 在**线**热备 guild.db（服务不停机）→ 上传七牛 backup/db/<时间戳>/
  *  3. 所有操作写入项目根目录 backup.log
  *
  * 用法：
  *  node scripts/backup-to-qiniu.js            （正常执行）
- *  node scripts/backup-to-qiniu.js --dry-run  （仅打印计划，不真正上传/停服）
+ *  node scripts/backup-to-qiniu.js --dry-run  （仅打印计划，不真正上传）
  *
  * 依赖 .env 中的 QINIU_ACCESS_KEY / QINIU_SECRET_KEY / QINIU_BUCKET / QINIU_DOMAIN / QINIU_UPLOAD_URL
  * 以及 node_modules/qiniu。
@@ -195,30 +194,21 @@ async function main() {
   const dbBackupPath = path.join(PROJECT_DIR, 'data', `.guild-backup-${stamp}.db`);
   try {
     if (DRY_RUN) {
-      log('[演练] 将停止 pm2、checkpoint WAL、复制并上传 guild.db');
+      log('[演练] 将用 sqlite3 .backup 在线热备 guild.db 并上传（不停服）');
     } else {
-      // 2a. 停止 pm2
-      log('停止 pm2 进程...');
-      run(`pm2 stop ${PM2_APP}`);
-      // 等待进程完全退出
-      await new Promise(r => setTimeout(r, 2000));
-
-      // 2b. 强制 WAL checkpoint（确保 WAL 数据合并入主库，一致性快照）
-      // 用 sqlite3 库执行 wal_checkpoint；若不可用则跳过（复制时含 wal 一起）
-      try {
-        const sqlite3 = require('sqlite3');
-        const sqlDb = new sqlite3.Database(DB_FILE);
-        await new Promise((res, rej) => sqlDb.run('PRAGMA wal_checkpoint(TRUNCATE)', e => e ? rej(e) : res()));
-        sqlDb.close();
-        log('WAL checkpoint 完成');
-      } catch (e) {
-        log('WAL checkpoint 跳过（sqlite3 不可用）: ' + e.message);
+      // 2a. 在线一致性快照（不停服）
+      // 走 SQLite Online Backup API：服务照常读写，快照在备份期间保持一致。
+      // 旧做法是 pm2 stop → 复制 → 上传 → pm2 restart，上传 32MB 到七牛需 30~40s，
+      // 期间全站 502（2026-12-10 04:30:08→04:30:47 就是这么挂在用户手上的）。
+      log('生成数据库一致性快照（在线，不停服）...');
+      const snapOk = run(`sqlite3 ${DB_FILE} ".backup '${dbBackupPath}'"`);
+      if (!snapOk || !fs.existsSync(dbBackupPath)) {
+        throw new Error('在线快照失败，本次数据库备份中止（服务未受影响，仍在线）');
       }
-      await new Promise(r => setTimeout(r, 500));
+      const snapSize = fs.statSync(dbBackupPath).size;
+      log(`快照完成：${(snapSize / 1024 / 1024).toFixed(1)} MB`);
 
-      // 2c. 复制数据库（含 wal/shm 若存在）
-      fs.copyFileSync(DB_FILE, dbBackupPath);
-      // 上传
+      // 2b. 上传（此时业务完全在线）
       const remoteKey = `backup/db/${stamp}/guild.db`;
       await uploadFile(dbBackupPath, remoteKey);
       log(`数据库备份完成: → ${remoteKey}`);
@@ -227,9 +217,6 @@ async function main() {
     // 清理临时 db 副本
     if (fs.existsSync(dbBackupPath)) fs.unlinkSync(dbBackupPath);
     if (!DRY_RUN) {
-      // 重启 pm2
-      log('重启 pm2 进程...');
-      run(`pm2 restart ${PM2_APP}`);
       // 清理旧的数据库远程备份（保留最近 KEEP 份）
       const del = await cleanupBackups('db');
       log(`数据库旧备份清理: 删除 ${del} 个文件（保留最近 ${KEEP} 份）`);
@@ -241,7 +228,5 @@ async function main() {
 
 main().catch(e => {
   log('备份异常: ' + (e.stack || e.message));
-  // 确保 pm2 恢复运行
-  if (!DRY_RUN) run(`pm2 restart ${PM2_APP}`);
   process.exit(1);
 });
