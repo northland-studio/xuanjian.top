@@ -115,7 +115,7 @@ app.use(helmet({
 // 请求限制
 const limiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15分钟
-    max: 300, // 每个IP限制300个请求
+    max: 1200, // 每个IP限制1200个请求（普通浏览 + 站内轮询留足余量）
     standardHeaders: true,
     legacyHeaders: false,
     // 明确用「真实客户端 IP」计数：trust proxy=loopback 时 req.ip 取自本机 Nginx
@@ -126,10 +126,27 @@ const limiter = rateLimit({
     },
     // 皮肤查询接口有独立限流（按 gameId），且会被 XBed 服务端集中调用，
     // 若走全局 IP 限流会被误伤（同一出口 IP 300 次/15分钟）
-    skip: (req) => req.originalUrl.startsWith('/api/skins/lookup'),
+    // GIS 地图读接口单独限流（瓦片渲染会并发拉取大量 chunk），见下方 gisMapLimiter
+    skip: (req) => req.originalUrl.startsWith('/api/skins/lookup')
+        || req.originalUrl.startsWith('/api/gis/map/'),
     message: { error: '请求过于频繁，请稍后再试' }
 });
 app.use('/api/', limiter);
+
+// GIS 地图读接口专用限流：一屏瓦片约 20–60 个 /api/gis/map/chunks 请求，
+// 拖动地图时会更密集，因此按分钟计并给到 1200 次，同时保留按 IP 的防刷能力。
+const gisMapLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 1200,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+        const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+        return ip.startsWith('::ffff:') ? ip.slice(7) : ip;
+    },
+    message: { error: '地图数据请求过于频繁，请稍后重试' }
+});
+app.use('/api/gis/map/', gisMapLimiter);
 
 // 解析JSON请求体
 app.use(express.json({ limit: '10mb' }));

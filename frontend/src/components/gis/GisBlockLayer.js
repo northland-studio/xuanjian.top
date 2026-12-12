@@ -18,6 +18,33 @@ const MAX_BBOX_AREA = 4000000;
 const MAX_CHUNKS = 512;
 const NODATA_I16 = -32768;
 const NODATA_U16 = 0xFFFF;
+/** 贴图模式的最小缩放：z ≥ 3 时每方块 8px 以上，贴图才有意义（更小时噪点糊成一片） */
+const TEXTURE_MIN_ZOOM = 3;
+
+/* ---------------- 方块顶面贴图图集（模块级单例，跨图层复用） ---------------- */
+let ATLAS_IMAGE = null;
+let ATLAS_PROMISE = null;
+let ATLAS_URL = null;
+
+/**
+ * 载入图集（只载一次）。url 由 palette.atlas.url 决定，version 用于破缓存。
+ * 失败时返回 null，调用方自动退回纯色渲染。
+ */
+function loadAtlas(url, version) {
+    if (!url) return Promise.resolve(null);
+    const key = version ? `${url}?v=${version}` : url;
+    if (ATLAS_IMAGE && ATLAS_URL === key) return Promise.resolve(ATLAS_IMAGE);
+    if (ATLAS_PROMISE && ATLAS_URL === key) return ATLAS_PROMISE;
+    ATLAS_URL = key;
+    ATLAS_PROMISE = new Promise((resolve) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => { ATLAS_IMAGE = img; resolve(img); };
+        img.onerror = () => { ATLAS_IMAGE = null; resolve(null); };
+        img.src = key;
+    });
+    return ATLAS_PROMISE;
+}
 
 /**
  * 模块级共享区块缓存：跨图层实例复用（关闭/开启图层、切换调色板、世界/维度切换后返回时不重复请求）。
@@ -71,9 +98,18 @@ function mixU32(a, b, t) {
     return ((0xFF << 24) | (bl << 16) | (g << 8) | r) >>> 0;
 }
 
+/** "#RRGGBB" 按因子变暗（贴图模式下水面/阴影用） */
+function shadeHex(hex, factor) {
+    const h = String(hex || '').replace('#', '');
+    if (h.length !== 6) return '#7A7A7A';
+    const r = clamp(Math.round(parseInt(h.slice(0, 2), 16) * factor), 0, 255);
+    const g = clamp(Math.round(parseInt(h.slice(2, 4), 16) * factor), 0, 255);
+    const b = clamp(Math.round(parseInt(h.slice(4, 6), 16) * factor), 0, 255);
+    return '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('');
+}
+
 /** 按因子变暗/变亮（用于水面降对比、阴影） */
-function shadeU32(u32, factor) {
-    const r = Math.round(clamp((u32 & 0xFF) * factor, 0, 255));
+function shadeU32(u32, factor) {    const r = Math.round(clamp((u32 & 0xFF) * factor, 0, 255));
     const g = Math.round(clamp(((u32 >>> 8) & 0xFF) * factor, 0, 255));
     const b = Math.round(clamp(((u32 >>> 16) & 0xFF) * factor, 0, 255));
     return ((0xFF << 24) | (b << 16) | (g << 8) | r) >>> 0;
@@ -94,8 +130,15 @@ function buildPaletteIndex(palette) {
     for (const hash of Object.keys(palette.transparent || {})) transparent[hash] = true;
     const ramp = (palette.heightShade && palette.heightShade.ramp ? palette.heightShade.ramp : [])
         .map((r) => ({ y: Number(r.y), u32: hexToU32(r.color) }));
+    // 贴图：hash → 图集槽位；atlas 元数据（url/tile/pad/slot/cols/version）
+    const textures = {};
+    for (const [hash, slot] of Object.entries(palette.textures || {})) textures[hash] = Number(slot);
+    const atlas = palette.atlas && palette.atlas.url ? palette.atlas : null;
+    // 纯色回落用的原始色值（贴图缺失的方块仍按调色板填色）
+    const blockHex = {};
+    for (const [hash, color] of Object.entries(palette.blocks || {})) blockHex[hash] = color;
     return {
-        blocks, water, transparent, materials, biomes, ramp,
+        blocks, water, transparent, materials, biomes, ramp, textures, atlas, blockHex,
         waterU32: materials.water || hexToU32('#3C6ECC'),
         unknownU32: materials.unknown || hexToU32('#7A7A7A'),
         heightColor: makeHeightColor(ramp)
@@ -126,7 +169,23 @@ export function createBlockLayer(L, options = {}) {
             this._chunkCache = SHARED_CHUNK_CACHE; // 跨实例共享的 chunk 数据 LRU
             this._pending = new Map();       // requestKey → Promise
             this._paletteIndex = buildPaletteIndex(this.options.palette);
+            this._atlasImg = ATLAS_IMAGE;
+            this._textured = 0;              // 贴图模式累计瓦片数（排障用）
             this.stats = { tiles: 0, requests: 0, cacheHits: 0, chunks: 0, lastMs: 0 };
+            this._ensureAtlas();
+        },
+
+        /** 预加载图集；就绪后重绘（首次加载期间先用纯色，避免白屏） */
+        _ensureAtlas() {
+            const atlas = this._paletteIndex && this._paletteIndex.atlas;
+            if (!atlas) return;
+            if (ATLAS_IMAGE && this._atlasImg) return;
+            loadAtlas(atlas.url, atlas.version).then((img) => {
+                if (!img || !this.options) return;
+                this._atlasImg = img;
+                this._canvasCache.clear();
+                this.redraw();
+            });
         },
 
         /** 数据范围（MC 方块）变化时更新并重绘 */
@@ -333,8 +392,71 @@ export function createBlockLayer(L, options = {}) {
             return tile;
         },
 
-        /** 逐像素着色到 canvas */
+        /** 绘制一个 tile：高缩放走贴图，低缩放逐像素着色 */
         _paint(ctx, tileBBox, zoom, chunks) {
+            const p = this._paletteIndex;
+            if (!p) return;
+            if (zoom >= TEXTURE_MIN_ZOOM && p.atlas && this._atlasImg) {
+                if (this._paintTextured(ctx, tileBBox, zoom, chunks)) {
+                    this._textured++;
+                    return;
+                }
+            }
+            this._paintColors(ctx, tileBBox, zoom, chunks);
+        },
+
+        /**
+         * 贴图模式：逐方块 drawImage（图集 16×16 → cellPx×cellPx）。
+         * 仅在 lod=0（每区块 16×16 采样，即 1 格 = 1 方块）时启用，避免拉伸的假纹理。
+         * 返回 true 表示已绘制（置过像素），false 让调用方退回纯色。
+         */
+        _paintTextured(ctx, tileBBox, zoom, chunks) {
+            const p = this._paletteIndex;
+            const atlas = p.atlas;
+            const img = this._atlasImg;
+            if (!atlas || !img) return false;
+            const blockPx = Math.pow(2, zoom);
+            const cellPx = Math.max(1, Math.round(blockPx));
+            const slot = atlas.slot || atlas.tile + 2;
+            const pad = atlas.pad || 0;
+            const cols = atlas.cols || 1;
+            const tileW = atlas.tile || 16;
+            ctx.imageSmoothingEnabled = false;
+            let drawn = 0;
+            for (const chunk of chunks) {
+                if (chunk.mode !== 'surface') continue;
+                const sampleBlocks = 16 / chunk.perSide;
+                if (sampleBlocks !== 1) continue;   // lod>0 的降采样数据不做贴图
+                const originX = Math.round((chunk.cx * 16 - tileBBox.minX) * blockPx);
+                const originZ = Math.round((chunk.cz * 16 - tileBBox.minZ) * blockPx);
+                for (let sz = 0; sz < chunk.perSide; sz++) {
+                    for (let sx = 0; sx < chunk.perSide; sx++) {
+                        const hash = chunk.values[sz * chunk.perSide + sx];
+                        if (hash === NODATA_U16) continue;
+                        if (p.transparent[hash]) continue;
+                        const x = originX + sx * cellPx;
+                        const y = originZ + sz * cellPx;
+                        if (x >= TILE_SIZE || y >= TILE_SIZE || x + cellPx <= 0 || y + cellPx <= 0) continue;
+                        const idx = p.textures[hash];
+                        if (idx === undefined) {
+                            const hex = p.blockHex[hash];
+                            if (!hex) continue;
+                            ctx.fillStyle = p.water[hash] ? shadeHex(hex, 0.78) : hex;
+                            ctx.fillRect(x, y, cellPx, cellPx);
+                        } else {
+                            const ax = (idx % cols) * slot + pad;
+                            const ay = Math.floor(idx / cols) * slot + pad;
+                            ctx.drawImage(img, ax, ay, tileW, tileW, x, y, cellPx, cellPx);
+                        }
+                        drawn++;
+                    }
+                }
+            }
+            return drawn > 0;
+        },
+
+        /** 逐像素着色到 canvas（低缩放 / 无贴图回落） */
+        _paintColors(ctx, tileBBox, zoom, chunks) {
             const p = this._paletteIndex;
             if (!p) return;
             const img = ctx.createImageData(TILE_SIZE, TILE_SIZE);

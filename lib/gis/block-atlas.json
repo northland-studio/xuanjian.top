@@ -1,0 +1,10 @@
+{
+  "url": "/gis/blocks-atlas.png",
+  "tile": 16,
+  "pad": 1,
+  "slot": 18,
+  "cols": 32,
+  "rows": 34,
+  "count": 1065,
+  "version": "df280c45df"
+}
