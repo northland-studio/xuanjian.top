@@ -68,6 +68,7 @@ export const TAB_PERMISSIONS = {
   logs: ['economy.contribution_points.manage'],
   permissions: ['admin.permissions.manage', 'admin.permissions.view'],
   packs: ['packs.review', 'packs.manage', 'packs.upload'],
+  live: ['live.manage', 'live.chat.moderate'],
   market: ['market.access', 'market.product.review', 'market.shop.manage', 'market.order.manage', 'market.dispute.manage', 'market.finance.manage']
 };
 

@@ -565,3 +565,138 @@ button.adm-stat {
     white-space: nowrap;
   }
 }
+
+/* ---------- 直播间管理补充（LiveAdminPanel） ---------- */
+.adm-live-file-btn {
+  cursor: pointer;
+}
+.adm-live-push {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.adm-live-push-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.adm-live-push-row code {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  word-break: break-all;
+}
+.adm-live-obs {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.adm-live-obs strong {
+  color: var(--text);
+}
+.adm-live-details {
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.adm-live-details summary {
+  cursor: pointer;
+}
+.adm-live-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.adm-live-grow {
+  flex: 1;
+  min-width: 200px;
+  width: auto;
+}
+.adm-live-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.adm-live-cols h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.adm-live-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 380px;
+  overflow-y: auto;
+}
+.adm-live-msg,
+.adm-live-viewer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--input-bg);
+  font-size: 12.5px;
+}
+.adm-live-msg.is-system {
+  border-color: color-mix(in srgb, var(--warning) 40%, var(--border));
+}
+.adm-live-msg.is-deleted {
+  opacity: 0.55;
+}
+.adm-live-msg-user {
+  font-weight: 600;
+  color: var(--primary);
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.adm-live-msg-text {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+.adm-live-msg-time {
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.adm-live-tag {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.adm-live-viewer {
+  flex-wrap: wrap;
+}
+.adm-live-viewer-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.adm-live-select {
+  width: auto !important;
+  padding: 4px 8px !important;
+  height: 30px;
+}
+@media (max-width: 760px) {
+  .adm-live-cols {
+    grid-template-columns: 1fr;
+  }
+}

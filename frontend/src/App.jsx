@@ -27,6 +27,7 @@ const Following = lazy(() => import('./pages/Following'));
 const Trade = lazy(() => import('./pages/Trade'));
 const Economics = lazy(() => import('./pages/Economics'));
 const StockIndex = lazy(() => import('./pages/StockIndex'));
+const Live = lazy(() => import('./pages/Live'));
 const Donation = lazy(() => import('./pages/Donation'));
 const Mods = lazy(() => import('./pages/Mods'));
 const Projections = lazy(() => import('./pages/Projections'));
@@ -116,6 +117,7 @@ function MainSite() {
         <Route path="/market/product/:id" element={<MarketProduct />} />
         {/* 玄剑 GIS：世界地图、城区/道路/Marker 编辑审核、地形与历史地图 */}
         <Route path="/gis" element={<GisErrorBoundary><Gis /></GisErrorBoundary>} />
+        <Route path="/live" element={<Live />} />
         <Route path="/chat" element={<ChatPage />} />
         <Route path="/chat/:userId" element={<ChatPage />} />
         <Route path="/projections" element={<Projections />} />

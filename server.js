@@ -101,7 +101,7 @@ app.use(helmet({
             styleSrc: ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net"],
             imgSrc: ["'self'", "data:", "https:"],
             mediaSrc: ["'self'", "data:", "blob:", "https:"],
-            connectSrc: ["'self'", "https://xuanjian.top", "https://cdn.jsdelivr.net", "https://up-as0.qiniup.com", "https://cdn.xuanjian.top"],
+            connectSrc: ["'self'", "https://xuanjian.top", "https://cdn.jsdelivr.net", "https://up-as0.qiniup.com", "https://cdn.xuanjian.top", "https://live.xuanjian.top", "wss://live.xuanjian.top"],
             fontSrc: ["'self'", "https://cdn.jsdelivr.net"],
         }
     },
@@ -239,6 +239,10 @@ app.use('/q', marketRoutes.shortRouter);
 const gisRoutes = require('./routes/gis');
 app.use('/api/gis', gisRoutes);
 
+// 直播间（HK 侧）：页面/令牌/弹幕/后台管理；媒体流直连 4H8G 的 live.xuanjian.top
+const liveRoutes = require('./routes/live');
+app.use('/api/live', liveRoutes);
+
 // 投稿中心（Northland Pressroom 素材来源；与 wiki_submissions 独立，不进 RAG 索引）
 const submissionRoutes = require('./routes/submissions');
 app.use('/api/submissions', submissionRoutes);
@@ -291,6 +295,9 @@ const server = app.listen(PORT, () => {
 // WebSocket 实时通知
 const { initRealtime } = require('./lib/realtime');
 initRealtime(server);
+
+// 直播间弹幕/聊天室 WebSocket（/api/live/ws）
+require('./lib/live').initLiveWs(server);
 
 // 玄剑 GIS 异步任务（地形重计算/快照）轮询启动；失败不影响站点启动
 require('./lib/gis').startJobs();
