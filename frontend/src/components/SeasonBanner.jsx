@@ -3,6 +3,7 @@ import { activeSeason } from '../lib/season';
 import '../styles/seasons.css';
 import '../styles/seasons/memorial.css';
 import '../styles/seasons/newyear.css';
+import '../styles/seasons/mao.css';
 
 /**
  * 季节主题横幅 + <html data-season="..."> 同步。
