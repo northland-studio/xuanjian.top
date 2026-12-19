@@ -1,0 +1,19 @@
+/* 季节主题 · 春节（除夕 – 正月十五）：中国红 + 金 */
+html[data-season="spring"] {
+  --primary: #C8102E;
+  --primary-dark: #8F0B20;
+  --primary-light: #E5484D;
+  --accent: #D4A017;
+  --gradient: linear-gradient(135deg, #C8102E 0%, #E6A817 100%);
+}
+html[data-theme="dark"][data-season="spring"] {
+  --primary: #F26B6B;
+  --primary-dark: #C8102E;
+  --primary-light: #F79A9A;
+  --accent: #E6A817;
+}
+
+.season-banner--spring {
+  background: linear-gradient(90deg, #B3121B 0%, #D62828 50%, #E8A30A 100%);
+  color: #FFF9E8;
+}

@@ -16,9 +16,10 @@ import memorial from './memorial.js';
 import newyear from './newyear.js';
 import mao from './mao.js';
 import anniversary from './anniversary.js';
+import spring, { CNY_TABLE, CNY_SPRING_FROM, CNY_SPRING_TO } from './spring.js';
 
 /** 优先级顺序即数组顺序 */
-export const THEMES = [memorial, newyear, mao, anniversary];
+export const THEMES = [memorial, newyear, mao, anniversary, spring];
 
 /** 全部主题 id（预览参数 ?season= 的白名单） */
 export const SEASON_IDS = THEMES.map((t) => t.id);
@@ -102,3 +103,5 @@ export function upcomingSeasons(from, years = 2) {
   if (last && runStart) out.push({ start: fmt(runStart), end: fmt(prev), id: last });
   return out;
 }
+
+export { CNY_TABLE, CNY_SPRING_FROM, CNY_SPRING_TO };
