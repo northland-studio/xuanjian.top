@@ -1,0 +1,22 @@
+/* 季节主题 · 南京大屠杀死难者国家公祭日（12/13）：全站降饱和灰调 */
+html[data-season="memorial"] {
+  --primary: #3f3f46;
+  --primary-dark: #27272a;
+  --primary-light: #71717a;
+  --accent: #52525b;
+  --gradient: linear-gradient(135deg, #27272a 0%, #52525b 100%);
+}
+html[data-theme="dark"][data-season="memorial"] {
+  --primary: #a1a1aa;
+  --primary-dark: #d4d4d8;
+  --primary-light: #e4e4e7;
+  --accent: #a1a1aa;
+}
+
+.season-banner--memorial {
+  background: linear-gradient(90deg, #161616 0%, #2b2b2b 50%, #161616 100%);
+  color: #ededed;
+}
+.season-banner--memorial .season-banner-title {
+  letter-spacing: 0.08em;
+}
