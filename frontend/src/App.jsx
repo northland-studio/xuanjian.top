@@ -1,70 +1,71 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import Layout from './components/Layout';
 import AnnouncementPopup from './components/AnnouncementPopup';
 import UpdateCheck from './components/UpdateCheck';
 import Home from './pages/Home';
-import Login from './pages/Login';
-import Register from './pages/Register';
-import Settings from './pages/Settings';
-import Profile from './pages/Profile';
-import ContentList from './pages/ContentList';
-import PostDetail from './pages/PostDetail';
-import Editor from './pages/Editor';
-import Shop from './pages/Shop';
-import Rankings from './pages/Rankings';
-import Team from './pages/Team';
-import Social from './pages/Social';
-import Notifications from './pages/Notifications';
-import Checkin from './pages/Checkin';
-import Claims from './pages/Claims';
-import Inventory from './pages/Inventory';
-import ForgotPassword from './pages/ForgotPassword';
-import ResetPassword from './pages/ResetPassword';
-import Admin from './pages/Admin';
-import Tasks from './pages/Tasks';
-import Following from './pages/Following';
-import Trade from './pages/Trade';
-import Economics from './pages/Economics';
-import StockIndex from './pages/StockIndex';
-import Donation from './pages/Donation';
-import Mods from './pages/Mods';
-import Projections from './pages/Projections';
-import Packs from './pages/Packs';
-import PackDetail from './pages/PackDetail';
-import Submissions from './pages/Submissions';
-import Freeze from './pages/Freeze';
-import Gdars from './pages/Gdars';
-import Gmirs from './pages/Gmirs';
-import PayConfirm from './pages/PayConfirm';
-import Pay from './pages/Pay';
-import PayIntent from './pages/PayIntent';
-import PayCharge from './pages/PayCharge';
-import PayChargeNew from './pages/PayChargeNew';
-import PayRecords from './pages/PayRecords';
-import PayAdmin from './pages/PayAdmin';
-import ChatPage from './pages/ChatPage';
+const Login = lazy(() => import('./pages/Login'));
+const Register = lazy(() => import('./pages/Register'));
+const Settings = lazy(() => import('./pages/Settings'));
+const Profile = lazy(() => import('./pages/Profile'));
+const ContentList = lazy(() => import('./pages/ContentList'));
+const PostDetail = lazy(() => import('./pages/PostDetail'));
+const Editor = lazy(() => import('./pages/Editor'));
+const Shop = lazy(() => import('./pages/Shop'));
+const Rankings = lazy(() => import('./pages/Rankings'));
+const Team = lazy(() => import('./pages/Team'));
+const Social = lazy(() => import('./pages/Social'));
+const Notifications = lazy(() => import('./pages/Notifications'));
+const Checkin = lazy(() => import('./pages/Checkin'));
+const Claims = lazy(() => import('./pages/Claims'));
+const Inventory = lazy(() => import('./pages/Inventory'));
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+const Admin = lazy(() => import('./pages/Admin'));
+const Tasks = lazy(() => import('./pages/Tasks'));
+const Following = lazy(() => import('./pages/Following'));
+const Trade = lazy(() => import('./pages/Trade'));
+const Economics = lazy(() => import('./pages/Economics'));
+const StockIndex = lazy(() => import('./pages/StockIndex'));
+const Donation = lazy(() => import('./pages/Donation'));
+const Mods = lazy(() => import('./pages/Mods'));
+const Projections = lazy(() => import('./pages/Projections'));
+const Packs = lazy(() => import('./pages/Packs'));
+const PackDetail = lazy(() => import('./pages/PackDetail'));
+const Submissions = lazy(() => import('./pages/Submissions'));
+const Freeze = lazy(() => import('./pages/Freeze'));
+const Gdars = lazy(() => import('./pages/Gdars'));
+const Gmirs = lazy(() => import('./pages/Gmirs'));
+const PayConfirm = lazy(() => import('./pages/PayConfirm'));
+const Pay = lazy(() => import('./pages/Pay'));
+const PayIntent = lazy(() => import('./pages/PayIntent'));
+const PayCharge = lazy(() => import('./pages/PayCharge'));
+const PayChargeNew = lazy(() => import('./pages/PayChargeNew'));
+const PayRecords = lazy(() => import('./pages/PayRecords'));
+const PayAdmin = lazy(() => import('./pages/PayAdmin'));
+const ChatPage = lazy(() => import('./pages/ChatPage'));
 import Wiki from './pages/Wiki';
 import WikiPage from './pages/WikiPage';
 import WikiCategory from './pages/WikiCategory';
 import WikiSearch from './pages/WikiSearch';
-import WikiEditor from './pages/WikiEditor';
-import MySubmissions from './pages/MySubmissions';
-import WikiHistory from './pages/WikiHistory';
-import Privacy from './pages/Privacy';
-import Market from './pages/Market';
-import MarketStore from './pages/MarketStore';
-import MarketProduct from './pages/MarketProduct';
-import MarketMap from './pages/MarketMap';
-import MarketOrders from './pages/MarketOrders';
-import MarketMerchant from './pages/MarketMerchant';
-import Gis from './pages/Gis';
+const WikiEditor = lazy(() => import('./pages/WikiEditor'));
+const MySubmissions = lazy(() => import('./pages/MySubmissions'));
+const WikiHistory = lazy(() => import('./pages/WikiHistory'));
+const Privacy = lazy(() => import('./pages/Privacy'));
+const Market = lazy(() => import('./pages/Market'));
+const MarketStore = lazy(() => import('./pages/MarketStore'));
+const MarketProduct = lazy(() => import('./pages/MarketProduct'));
+const MarketMap = lazy(() => import('./pages/MarketMap'));
+const MarketOrders = lazy(() => import('./pages/MarketOrders'));
+const MarketMerchant = lazy(() => import('./pages/MarketMerchant'));
+const Gis = lazy(() => import('./pages/Gis'));
 import GisErrorBoundary from './components/gis/GisErrorBoundary';
 
 // 主站路由：统一包裹在 Layout（含主站导航/页脚）内
 function MainSite() {
   return (
     <Layout>
-      <Routes>
+      <Suspense fallback={<div style={{ padding: "120px 16px", textAlign: "center", color: "#8a94a6", fontSize: 14 }}>加载中…</div>}><Routes>
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
@@ -132,7 +133,7 @@ function MainSite() {
         <Route path="/pay/charge/:token" element={<PayCharge />} />
         <Route path="/pay/:token" element={<PayIntent />} />
         <Route path="*" element={<Home />} />
-      </Routes>
+      </Routes></Suspense>
     </Layout>
   );
 }
@@ -142,7 +143,7 @@ export default function App() {
     <>
       <AnnouncementPopup />
       <UpdateCheck />
-      <Routes>
+      <Suspense fallback={<div style={{ padding: "120px 16px", textAlign: "center", color: "#8a94a6", fontSize: 14 }}>加载中…</div>}><Routes>
         {/* 独立前端子路由：不挂载主站导航栏（/gdars /gmirs 后续 CNAME 绑定子域名） */}
         <Route path="/freeze" element={<Freeze />} />
         <Route path="/gdars" element={<Gdars />} />
@@ -152,7 +153,7 @@ export default function App() {
 
         {/* 其余主站路由统一走带导航的布局 */}
         <Route path="/*" element={<MainSite />} />
-      </Routes>
+      </Routes></Suspense>
     </>
   );
 }

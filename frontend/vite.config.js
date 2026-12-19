@@ -25,6 +25,19 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    assetsDir: 'assets'
+    assetsDir: 'assets',
+    rollupOptions: {
+      output: {
+        // 把第三方库切成长期稳定的 vendor chunk：业务改动时只有 index-*.js 变哈希，
+        // react / 编辑器 / hls 等大块保持原文件名，可被浏览器和 CDN 长期缓存。
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          const p = id.replace(/\\/g, '/');
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(p)) return 'vendor-react';
+          if (/node_modules\/(react-router|react-router-dom)\//.test(p)) return 'vendor-router';
+          return undefined;
+        }
+      }
+    }
   }
 })

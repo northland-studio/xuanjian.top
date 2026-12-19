@@ -80,3 +80,10 @@ ollama-dsh/
 exam/data/
 exam/.env
 
+
+# --- deploy staging / local temp ---
+_deploy_*/
+_qr/
+_tmp/
+frontend/dist.tgz
+frontend/dist-ssr.tgz
