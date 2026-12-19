@@ -13,9 +13,10 @@
  *   5. spring     春节                          除夕 – 正月十五
  */
 import memorial from './memorial.js';
+import newyear from './newyear.js';
 
 /** 优先级顺序即数组顺序 */
-export const THEMES = [memorial];
+export const THEMES = [memorial, newyear];
 
 /** 全部主题 id（预览参数 ?season= 的白名单） */
 export const SEASON_IDS = THEMES.map((t) => t.id);

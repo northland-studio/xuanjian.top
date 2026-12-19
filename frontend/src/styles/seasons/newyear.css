@@ -1,0 +1,19 @@
+/* 季节主题 · 元旦（12/31 – 1/1）：红金配色 */
+html[data-season="newyear"] {
+  --primary: #B91C1C;
+  --primary-dark: #7F1010;
+  --primary-light: #DC5A4A;
+  --accent: #B98A1E;
+  --gradient: linear-gradient(135deg, #B91C1C 0%, #C9A227 100%);
+}
+html[data-theme="dark"][data-season="newyear"] {
+  --primary: #F07272;
+  --primary-dark: #B91C1C;
+  --primary-light: #F7A0A0;
+  --accent: #E6B84C;
+}
+
+.season-banner--newyear {
+  background: linear-gradient(90deg, #8F1414 0%, #C0392B 55%, #C9A227 100%);
+  color: #FFF8EC;
+}
