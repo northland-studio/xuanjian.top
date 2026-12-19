@@ -15,9 +15,10 @@
 import memorial from './memorial.js';
 import newyear from './newyear.js';
 import mao from './mao.js';
+import anniversary from './anniversary.js';
 
 /** 优先级顺序即数组顺序 */
-export const THEMES = [memorial, newyear, mao];
+export const THEMES = [memorial, newyear, mao, anniversary];
 
 /** 全部主题 id（预览参数 ?season= 的白名单） */
 export const SEASON_IDS = THEMES.map((t) => t.id);

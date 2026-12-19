@@ -1,0 +1,31 @@
+/* 季节主题 · 玄剑公会会庆日（1/25 – 1/26）：公会蓝 + 金 */
+html[data-season="anniversary"] {
+  --primary: #004AAD;
+  --primary-dark: #003472;
+  --primary-light: #2E6CC9;
+  --accent: #B98A1E;
+  --gradient: linear-gradient(135deg, #004AAD 0%, #2E6CC9 55%, #C9A227 100%);
+}
+html[data-theme="dark"][data-season="anniversary"] {
+  --primary: #7FB0F0;
+  --primary-dark: #004AAD;
+  --primary-light: #A8C9F7;
+  --accent: #E6B84C;
+}
+
+.season-banner--anniversary {
+  background: linear-gradient(90deg, #00306E 0%, #004AAD 55%, #B98A1E 100%);
+  color: #F4F8FF;
+}
+.season-banner--anniversary .season-banner-img {
+  width: 32px;
+  height: 32px;
+  background: transparent;
+}
+
+@media (max-width: 640px) {
+  .season-banner--anniversary .season-banner-img {
+    width: 26px;
+    height: 26px;
+  }
+}
