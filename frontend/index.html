@@ -33,6 +33,47 @@
         } catch (e) { /* 忽略：私密模式下 localStorage 可能不可用 */ }
       })();
     </script>
+    <script>
+      // 首屏前置：按日期写入季节主题 data-season（与 frontend/src/lib/season.js 同一规则，改规则时两处同步）
+      // 在首帧之前生效，避免节日配色/横幅闪烁；SeasonBanner 挂载后会用同一规则再校准一次。
+      (function () {
+        try {
+          var root = document.documentElement;
+          var q = '';
+          try { q = new URLSearchParams(window.location.search).get('season') || ''; } catch (e2) {}
+          if (q === 'off' || q === 'none') { root.removeAttribute('data-season'); return; }
+          if (q === 'memorial' || q === 'newyear' || q === 'mao' || q === 'anniversary' || q === 'spring') {
+            root.setAttribute('data-season', q);
+            return;
+          }
+          var n = new Date(), y = n.getFullYear(), m = n.getMonth() + 1, d = n.getDate();
+          var s = '';
+          // 春节（正月初一）日期表：[月, 日]；与 season.js 的 CNY_TABLE 保持一致
+          var cny = {
+            2025: [1, 29], 2026: [2, 17], 2027: [2, 6], 2028: [1, 26],
+            2029: [2, 13], 2030: [2, 3], 2031: [1, 23], 2032: [2, 11],
+            2033: [1, 31], 2034: [2, 19], 2035: [2, 8], 2036: [1, 28],
+            2037: [2, 15], 2038: [2, 4], 2039: [1, 24], 2040: [2, 12]
+          };
+          if (m === 12 && d === 13) s = 'memorial';
+          else if ((m === 12 && d === 31) || (m === 1 && d === 1)) s = 'newyear';
+          else if (m === 12 && (d === 25 || d === 26)) s = 'mao';
+          else if (m === 1 && (d === 25 || d === 26)) s = 'anniversary';
+          else {
+            for (var i = 0; i < 2; i++) {
+              var yy = y - i, row = cny[yy];
+              if (!row) continue;
+              var c = new Date(yy, row[0] - 1, row[1]);
+              var a = Date.UTC(y, n.getMonth(), d);
+              var b = Date.UTC(c.getFullYear(), c.getMonth(), c.getDate());
+              var diff = Math.round((a - b) / 86400000);
+              if (diff >= -1 && diff <= 14) { s = 'spring'; break; }
+            }
+          }
+          if (s) root.setAttribute('data-season', s); else root.removeAttribute('data-season');
+        } catch (e) { /* 忽略 */ }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

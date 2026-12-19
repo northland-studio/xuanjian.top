@@ -9,6 +9,7 @@ import { shouldHideNavItem } from './permissions/usePermissions';
 import { QQ_GROUP_URL } from '../config/social';
 import SkinWidget from './SkinWidget';
 import ChatBox from './ChatBox';
+import SeasonBanner from './SeasonBanner';
 
 export default function Layout({ children }) {
   const { user, logout } = useAuth();
@@ -173,6 +174,7 @@ export default function Layout({ children }) {
 
   return (
     <>
+      <SeasonBanner />
       <nav className={`navbar ${hidden ? 'hidden' : ''}`}>
         <div className="navbar-content">
           <Link to="/" className="navbar-brand">

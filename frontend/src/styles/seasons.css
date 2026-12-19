@@ -1,0 +1,94 @@
+/* ============================================================
+   玄剑公会 · 季节主题（节日主题）· 基础样式
+   ------------------------------------------------------------
+   由 frontend/src/lib/seasons/ 按日期计算并写入 <html data-season="...">
+   各主题的配色与变量覆盖在 ./seasons/<id>.css（由 SeasonBanner 依次引入）。
+   详见 docs/SEASONAL-THEMES.md
+   ============================================================ */
+
+.season-banner {
+  position: relative;
+  z-index: 900;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  padding: 6px 12px;
+  padding-left: calc(12px + var(--sal));
+  padding-right: calc(12px + var(--sar));
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.35;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  animation: season-banner-in 0.45s ease both;
+}
+
+@keyframes season-banner-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.season-banner-inner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 1200px;
+  min-width: 0;
+}
+
+.season-banner-img {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 40px;
+  object-fit: contain;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.season-banner-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.season-banner-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.season-banner-sub {
+  font-size: 12px;
+  opacity: 0.85;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.season-banner-date {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding-left: 12px;
+  font-size: 12px;
+  opacity: 0.8;
+  white-space: nowrap;
+}
+
+/* ---------- 小屏适配 ---------- */
+@media (max-width: 640px) {
+  .season-banner { padding-top: 5px; padding-bottom: 5px; }
+  .season-banner-title { font-size: 13px; }
+  .season-banner-sub { font-size: 11px; }
+  .season-banner-date { display: none; }
+  .season-banner-img { width: 24px; height: 32px; }
+}
+
+/* ---------- 打印 ---------- */
+@media print {
+  .season-banner { display: none; }
+}
