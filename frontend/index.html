@@ -42,7 +42,7 @@
           var q = '';
           try { q = new URLSearchParams(window.location.search).get('season') || ''; } catch (e2) {}
           if (q === 'off' || q === 'none') { root.removeAttribute('data-season'); return; }
-          if (q === 'memorial' || q === 'newyear' || q === 'mao' || q === 'anniversary' || q === 'spring') {
+          if (q === 'memorial' || q === 'newyear' || q === 'mao' || q === 'anniversary' || q === 'spring' || q === 'nationalday') {
             root.setAttribute('data-season', q);
             return;
           }
@@ -55,7 +55,8 @@
             2033: [1, 31], 2034: [2, 19], 2035: [2, 8], 2036: [1, 28],
             2037: [2, 15], 2038: [2, 4], 2039: [1, 24], 2040: [2, 12]
           };
-          if (m === 12 && d === 13) s = 'memorial';
+          if (m === 10 && d >= 1 && d <= 7) s = 'nationalday';
+          else if (m === 12 && d === 13) s = 'memorial';
           else if ((m === 12 && d === 31) || (m === 1 && d === 1)) s = 'newyear';
           else if (m === 12 && (d === 25 || d === 26)) s = 'mao';
           else if (m === 1 && (d === 25 || d === 26)) s = 'anniversary';

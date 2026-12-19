@@ -1,6 +1,6 @@
 # 季节主题（节日主题）
 
-官网每年按日期自动切换的 5 套节日主题：**南京大屠杀死难者国家公祭日、元旦、毛泽东同志诞辰、玄剑公会会庆日、春节**。
+官网每年按日期自动切换的 6 套节日主题：**南京大屠杀死难者国家公祭日、元旦、毛泽东同志诞辰、玄剑公会会庆日、春节、国庆节**。
 
 ## 设计思路
 
@@ -22,6 +22,7 @@
 | 3 | `mao` | 毛泽东同志诞辰 | 12/25 – 12/26 | 朱红 → 金 + 1950 年标准像 |
 | 4 | `anniversary` | 玄剑公会会庆日 | 1/25 – 1/26（建会 2021-01-26） | 公会蓝 → 金 + 会徽 |
 | 5 | `spring` | 春节 | 除夕 – 正月十五 | 中国红 → 金 |
+| 6 | `nationalday` | 国庆节 | 10/1 – 10/7 | 国旗红 → 金 + 五星红旗 |
 
 - 同一天命中多个时取**顺序靠前**的（例：2028 年正月初一 = 1/26，当天走会庆日 `anniversary`，1/27 起转 `spring`）。
 - 春节按农历，需要查表：`frontend/src/lib/seasons/spring.js` 的 `CNY_TABLE` 覆盖 **2025–2040** 年份的「正月初一 月/日 + 生肖」，覆盖区间 = 正月初一前 1 天（除夕）到后 14 天（正月十五），共 16 天。
@@ -44,27 +45,29 @@
 | `frontend/src/lib/seasons/mao.js` | 毛泽东同志诞辰 |
 | `frontend/src/lib/seasons/anniversary.js` | 公会会庆日 |
 | `frontend/src/lib/seasons/spring.js` | 春节（含 `CNY_TABLE` 日期表） |
+| `frontend/src/lib/seasons/nationalday.js` | 国庆节：规则 + 文案（成立周年按 1949 起算） |
 | `frontend/src/lib/seasons/index.js` | 主题引擎：`THEMES` 优先级、`resolveSeason`、`activeSeason`、`sampleSeason`、`upcomingSeasons` |
 | `frontend/src/lib/season.js` | 历史入口，仅 `export * from './seasons/index.js'` |
 | `frontend/src/components/SeasonBanner.jsx` | 顶部横幅 + 同步 `<html data-season>`（仅客户端渲染，避免 SSG hydration 冲突） |
 | `frontend/src/styles/seasons.css` | 横幅基础样式（布局、字号、小屏适配、打印隐藏） |
 | `frontend/src/styles/seasons/<id>.css` | 每个主题的变量覆盖（亮/暗两套）+ 横幅配色 |
+| `frontend/public/themes/nationalday/flag.png` | 中华人民共和国国旗（按 GB 12982 规格脚本绘制，900×600，Red #EE1C25 / Yellow #FFFF00） |
 | `frontend/public/themes/mao/mao-portrait.png` | 毛泽东 1950 年标准像（Wikimedia Commons，公有领域，摄影 Chen Zhengqing） |
 | `frontend/public/themes/anniversary/emblem.png` | 公会会徽（`https://cdn.xuanjian.top/wiki/history/824031d14ec967cd.png`，本地化） |
 | `frontend/index.html` | 首屏 inline 引导脚本：首帧前按日期（或 `?season=`）写 `data-season`，避免配色闪烁 |
 | `scripts/check-season-themes.mjs` | 校验脚本（日期边界、优先级、素材、CSS、内联表一致性） |
 | `docs/SEASONAL-THEMES.md` | 本文档 |
 
-旧的国庆主题切换脚本（`scripts/theme-swap-national-day.sh`、`scripts/theme-rollback-national-day.sh`、`scripts/deploy-render-20261002.sh`）与服务器 `themes/national-day/` **保留未动**；国庆（10/1–10/7）不在本次 5 个主题里，如以后需要可按下面步骤新增。
+旧的国庆主题切换脚本（`scripts/theme-swap-national-day.sh`、`scripts/theme-rollback-national-day.sh`、`scripts/deploy-render-20261002.sh`）与服务器 `themes/national-day/` 仍保留（已被本次运行期 `nationalday` 主题取代，不需要再执行）。
 
 ## 如何使用
 
 - **自动生效**：什么都不用做，打开网站即按当天日期命中主题。
 - **强制预览**（调试 / 截图 / 验收）：在任意页面 URL 后加参数
-  - `?season=memorial` / `?season=newyear` / `?season=mao` / `?season=anniversary` / `?season=spring`
+  - `?season=memorial` / `?season=newyear` / `?season=mao` / `?season=anniversary` / `?season=spring` / `?season=nationalday`
   - `?season=off` 或 `?season=none` 临时关闭主题（即使当天命中节日）。
   - 预览参数会同时覆盖 `data-season`（首屏 inline 脚本已支持）和横幅文案（`activeSeason()` 用样例日期生成），无需改系统时间。
-- **测试**：`node scripts/check-season-themes.mjs`（86 项断言：日期边界、优先级、春节跨年、素材、CSS 覆盖、`index.html` 内联规则一致性、预览参数）。
+- **测试**：`node scripts/check-season-themes.mjs`（100 项断言：日期边界、优先级、春节跨年、素材、CSS 覆盖、`index.html` 内联规则一致性、预览参数）。
 - **列出未来命中区间**：`node -e "import('./frontend/src/lib/season.js').then(m=>console.log(m.upcomingSeasons(new Date(),2)))"`。
 
 ## 新增一个主题（步骤）
@@ -102,14 +105,15 @@
 
 ## 验证 / 验收记录
 
-- `node scripts/check-season-themes.mjs` → 86 通过 0 失败。
-- 浏览器访问 `https://xuanjian.top/?season=memorial` 等 5 个参数即可分别预览（亮色 + 暗色各一次）；`?season=off` 回到常规主题。
+- `node scripts/check-season-themes.mjs` → 100 通过 0 失败。
+- 浏览器访问 `https://xuanjian.top/?season=memorial` 等 6 个参数即可分别预览（亮色 + 暗色各一次）；`?season=off` 回到常规主题。
 - 横幅出现在导航栏正上方（不吸顶，随页面滚走），小屏隐藏日期列。
 
 ## 素材与版权说明
 
 - `mao-portrait.png`：毛泽东 1950 年官方标准像（摄影 Chen Zhengqing，1950-11-10），Wikimedia Commons 标注 **Public domain**，已缩放为 420×567 PNG。
 - `emblem.png`：玄剑公会会徽，来自公会自有 CDN `cdn.xuanjian.top`，已缩放为 256×256 PNG。
+- `flag.png`：中华人民共和国国旗，按 GB 12982《国旗》规格（30×20 网格、大星中心 (5,5) 半径 3、四颗小星各有一角指向大星中心、红 #EE1C25 / 黄 #FFFF00）由脚本 `scripts/gen-nationalday-flag.py` 绘制，900×600 PNG。
 
 ## 相关历史提交
 

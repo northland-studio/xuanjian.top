@@ -11,15 +11,17 @@
  *   3. mao        毛泽东同志诞辰                12/25 – 12/26
  *   4. anniversary 公会会庆日                   1/25 – 1/26（建会 2021-01-26）
  *   5. spring     春节                          除夕 – 正月十五
+ *   6. nationalday 国庆节                        10/1 – 10/7
  */
 import memorial from './memorial.js';
 import newyear from './newyear.js';
 import mao from './mao.js';
 import anniversary from './anniversary.js';
 import spring, { CNY_TABLE, CNY_SPRING_FROM, CNY_SPRING_TO } from './spring.js';
+import nationalday from './nationalday.js';
 
 /** 优先级顺序即数组顺序 */
-export const THEMES = [memorial, newyear, mao, anniversary, spring];
+export const THEMES = [memorial, newyear, mao, anniversary, spring, nationalday];
 
 /** 全部主题 id（预览参数 ?season= 的白名单） */
 export const SEASON_IDS = THEMES.map((t) => t.id);

@@ -1,0 +1,33 @@
+/* 季节主题 · 国庆节（10/1 – 10/7）：国旗红 + 金 */
+html[data-season="nationalday"] {
+  --primary: #C4121B;
+  --primary-dark: #8E0D14;
+  --primary-light: #E24A3F;
+  --accent: #D4A017;
+  --gradient: linear-gradient(135deg, #C4121B 0%, #E8A317 100%);
+}
+html[data-theme="dark"][data-season="nationalday"] {
+  --primary: #F2726B;
+  --primary-dark: #C4121B;
+  --primary-light: #F7A09A;
+  --accent: #E6B84C;
+}
+
+.season-banner--nationalday {
+  background: linear-gradient(90deg, #8C0E0E 0%, #C4121B 55%, #E8A317 100%);
+  color: #FFF8EC;
+}
+.season-banner--nationalday .season-banner-img {
+  width: 42px;
+  height: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: #EE1C25;
+  border-radius: 2px;
+}
+
+@media (max-width: 640px) {
+  .season-banner--nationalday .season-banner-img {
+    width: 34px;
+    height: 23px;
+  }
+}

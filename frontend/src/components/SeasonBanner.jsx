@@ -6,6 +6,7 @@ import '../styles/seasons/newyear.css';
 import '../styles/seasons/mao.css';
 import '../styles/seasons/anniversary.css';
 import '../styles/seasons/spring.css';
+import '../styles/seasons/nationalday.css';
 
 /**
  * 季节主题横幅 + <html data-season="..."> 同步。

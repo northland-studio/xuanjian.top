@@ -5,7 +5,7 @@
  *
  * 校验：
  *   1) frontend/src/lib/season.js 的日期解析（各主题边界日、优先级、春节区间、跨年）
- *   2) 5 个主题的图片素材存在（frontend/public/themes/...）
+ *   2) 各主题的图片素材存在（frontend/public/themes/...）
  *   3) frontend/src/styles/seasons.css 有每个主题的变量覆盖与横幅配色
  *   4) frontend/index.html 的 inline 引导脚本与 season.js 规则一致（主题 id 齐全、春节日期表一致）
  *   5) ?season= 强制预览 / ?season=off 关闭
@@ -46,6 +46,11 @@ function idAt(ymd) {
 }
 
 console.log('\n[1] 日期解析与边界');
+// 国庆节 10/1 – 10/7
+ok(idAt('2026-09-30') === null, '2026-09-30 → 无主题');
+ok(idAt('2026-10-01') === 'nationalday', '2026-10-01 → nationalday');
+ok(idAt('2026-10-07') === 'nationalday', '2026-10-07 → nationalday');
+ok(idAt('2026-10-08') === null, '2026-10-08 → 无主题');
 // 公祭日
 ok(idAt('2026-12-13') === 'memorial', '2026-12-13 → memorial');
 ok(idAt('2026-12-12') === null, '2026-12-12 → 无主题');
@@ -90,6 +95,8 @@ ok(sampleSeason('spring', 2027).title.includes('2027') && sampleSeason('spring',
 ok(sampleSeason('spring', 2026).title.includes('马年'), '春节 2026 马年');
 ok(sampleSeason('spring', 2027).dateText.includes('正月初一'), '春节 dateText 含正月初一');
 ok(sampleSeason('memorial', 2026).subtitle.includes('勿忘国耻'), '公祭日副标题');
+ok(sampleSeason('nationalday', 2026).title === '庆祝中华人民共和国成立77周年', '国庆 2026 → 77 周年');
+ok(sampleSeason('nationalday', 2049).title === '庆祝中华人民共和国成立100周年', '国庆 2049 → 100 周年');
 
 console.log('\n[3] 素材存在');
 for (const id of SEASON_IDS) {
