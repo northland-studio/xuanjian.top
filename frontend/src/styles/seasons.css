@@ -77,6 +77,32 @@
   font-size: 12px;
   opacity: 0.8;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* 彩蛋音效开关（仅当该主题有彩蛋时出现） */
+.season-banner-sfx {
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.1);
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.9;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+.season-banner-sfx:hover {
+  background: rgba(255, 255, 255, 0.22);
+  opacity: 1;
+}
+.season-banner-sfx.is-off {
+  opacity: 0.55;
+  background: transparent;
 }
 
 /* ---------- 小屏适配 ---------- */

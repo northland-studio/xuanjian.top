@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $root
 
-$tag = '20261219-nationalday'
+$tag = '20261219-eggs'
 $stage = Join-Path $root "_deploy_$tag"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $stage | Out-Null
@@ -19,3 +19,4 @@ ssh HK "sed -i '1s/^\xEF\xBB\xBF//; s/\r$//' /root/deploy-$tag/deploy.sh && chmo
 Write-Host "[2/3] run ..."
 ssh HK "bash /root/deploy-$tag/deploy.sh"
 Write-Host "[3/3] done. staging: $stage"
+

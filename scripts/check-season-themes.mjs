@@ -158,5 +158,22 @@ ok(list.some((r) => r.id === 'memorial' && r.start === '2026-12-13' && r.end ===
 ok(list.some((r) => r.id === 'spring' && r.start === '2027-02-05' && r.end === '2027-02-20'), '区间列表含 2027 春节 2/5–2/20');
 ok(Object.keys(SEASON_META).length === SEASON_IDS.length, `SEASON_META 条数 = SEASON_IDS（${Object.keys(SEASON_META).length}）`);
 
+console.log('\n[7] 季节彩蛋');
+const eggsSrc = readFileSync(resolve(root, 'frontend/src/lib/season-eggs.js'), 'utf8');
+const sfxSrc = readFileSync(resolve(root, 'frontend/src/lib/season-sfx.js'), 'utf8');
+const fxSrc = readFileSync(resolve(root, 'frontend/src/components/SeasonEffects.jsx'), 'utf8');
+const layoutSrc = readFileSync(resolve(root, 'frontend/src/components/Layout.jsx'), 'utf8');
+ok(eggsSrc.includes("spring: 'firecracker'"), '春节登记了鞭炮彩蛋');
+ok(eggsSrc.includes("nationalday: 'stars'"), '国庆登记了落星彩蛋');
+ok(!/memorial\s*:/.test(eggsSrc), '公祭日没有登记任何彩蛋');
+ok(sfxSrc.includes('AudioContext') && sfxSrc.includes('playFirecracker') && sfxSrc.includes('playChime') && sfxSrc.includes('playFanfare'),
+  '音效全部 Web Audio 现场合成（无音频文件）');
+ok(fxSrc.includes("'ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown'") && fxSrc.includes("'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight'"),
+  'SeasonEffects 含 Konami 序列');
+ok(fxSrc.includes('MAX_PARTICLES') && fxSrc.includes('prefers-reduced-motion'), '粒子上限与 reduced-motion 守卫存在');
+ok(fxSrc.includes('pointer-events:none'), '粒子画布不拦截点击');
+ok(layoutSrc.includes('SeasonEffects'), 'Layout 挂载 SeasonEffects');
+ok(banner.includes('toggleSfx') && baseCss.includes('.season-banner-sfx'), '横幅提供音效开关且有样式');
+
 console.log(`\n结果：${passed} 通过，${failed} 失败`);
 process.exit(failed ? 1 : 0);

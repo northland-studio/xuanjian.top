@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { activeSeason } from '../lib/season';
+import { eggOf } from '../lib/season-eggs';
+import { isSfxEnabled, toggleSfx } from '../lib/season-sfx';
 import '../styles/seasons.css';
 import '../styles/seasons/memorial.css';
 import '../styles/seasons/newyear.css';
@@ -18,6 +20,15 @@ import '../styles/seasons/nationalday.css';
  */
 export default function SeasonBanner() {
   const [season, setSeason] = useState(null);
+  const [sfxOn, setSfxOn] = useState(true);
+
+  useEffect(() => {
+    setSfxOn(isSfxEnabled());
+  }, []);
+
+  const onToggleSfx = () => {
+    setSfxOn(toggleSfx());
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -64,7 +75,20 @@ export default function SeasonBanner() {
           <span className="season-banner-title">{season.title}</span>
           <span className="season-banner-sub">{season.subtitle}</span>
         </div>
-        <span className="season-banner-date">{season.dateText}</span>
+        <span className="season-banner-date">
+          {eggOf(season.id) && (
+            <button
+              type="button"
+              className={`season-banner-sfx${sfxOn ? '' : ' is-off'}`}
+              onClick={onToggleSfx}
+              aria-pressed={sfxOn}
+              title="季节彩蛋音效开关"
+            >
+              {sfxOn ? '音效 开' : '音效 关'}
+            </button>
+          )}
+          {season.dateText}
+        </span>
       </div>
     </div>
   );

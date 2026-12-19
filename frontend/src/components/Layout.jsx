@@ -10,6 +10,7 @@ import { QQ_GROUP_URL } from '../config/social';
 import SkinWidget from './SkinWidget';
 import ChatBox from './ChatBox';
 import SeasonBanner from './SeasonBanner';
+import SeasonEffects from './SeasonEffects';
 
 export default function Layout({ children }) {
   const { user, logout } = useAuth();
@@ -175,6 +176,7 @@ export default function Layout({ children }) {
   return (
     <>
       <SeasonBanner />
+      <SeasonEffects />
       <nav className={`navbar ${hidden ? 'hidden' : ''}`}>
         <div className="navbar-content">
           <Link to="/" className="navbar-brand">

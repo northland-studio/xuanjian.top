@@ -48,7 +48,11 @@
 | `frontend/src/lib/seasons/nationalday.js` | 国庆节：规则 + 文案（成立周年按 1949 起算） |
 | `frontend/src/lib/seasons/index.js` | 主题引擎：`THEMES` 优先级、`resolveSeason`、`activeSeason`、`sampleSeason`、`upcomingSeasons` |
 | `frontend/src/lib/season.js` | 历史入口，仅 `export * from './seasons/index.js'` |
-| `frontend/src/components/SeasonBanner.jsx` | 顶部横幅 + 同步 `<html data-season>`（仅客户端渲染，避免 SSG hydration 冲突） |
+| `frontend/src/components/SeasonBanner.jsx` | 顶部横幅 + 同步 `<html data-season>`（仅客户端渲染，避免 SSG hydration 冲突）；有彩蛋的主题显示「音效 开/关」按钮 |
+| `frontend/src/components/SeasonEffects.jsx` | 季节彩蛋：全屏粒子画布（点击放鞭炮 / 落星）、Konami 秘技、控制台签名；挂在 `Layout.jsx` |
+| `frontend/src/lib/season-eggs.js` | 彩蛋登记表：`spring → firecracker`、`nationalday → stars`（公祭日不登记） |
+| `frontend/src/lib/season-sfx.js` | 音效：全部用 Web Audio API 现场合成（无音频文件），`localStorage['season_sfx']='0'` 关闭 |
+| `frontend/src/lib/console-signature.js` | DevTools 控制台签名（首次加载打印一次） |
 | `frontend/src/styles/seasons.css` | 横幅基础样式（布局、字号、小屏适配、打印隐藏） |
 | `frontend/src/styles/seasons/<id>.css` | 每个主题的变量覆盖（亮/暗两套）+ 横幅配色 |
 | `frontend/public/themes/nationalday/flag.png` | 中华人民共和国国旗（按 GB 12982 规格脚本绘制，900×600，Red #EE1C25 / Yellow #FFFF00） |
@@ -67,8 +71,23 @@
   - `?season=memorial` / `?season=newyear` / `?season=mao` / `?season=anniversary` / `?season=spring` / `?season=nationalday`
   - `?season=off` 或 `?season=none` 临时关闭主题（即使当天命中节日）。
   - 预览参数会同时覆盖 `data-season`（首屏 inline 脚本已支持）和横幅文案（`activeSeason()` 用样例日期生成），无需改系统时间。
-- **测试**：`node scripts/check-season-themes.mjs`（100 项断言：日期边界、优先级、春节跨年、素材、CSS 覆盖、`index.html` 内联规则一致性、预览参数）。
+- **测试**：`node scripts/check-season-themes.mjs`（109 项断言：日期边界、优先级、春节跨年、素材、CSS 覆盖、`index.html` 内联规则一致性、预览参数、彩蛋登记与守卫）。
 - **列出未来命中区间**：`node -e "import('./frontend/src/lib/season.js').then(m=>console.log(m.upcomingSeasons(new Date(),2)))"`。
+
+## 彩蛋与音效
+
+| 彩蛋 | 触发 | 表现 |
+|---|---|---|
+| 春节·鞭炮 | 点击页面（输入框除外） | 24 颗红金火花 + 三连「啪」声 |
+| 国庆·落星 | 点击页面（输入框除外） | 12 颗红黄五角星带重力飘落 + 铃声 |
+| Konami 秘技 | 键盘 `↑↑↓↓←→←→BA`（任何页面） | 7 发全屏烟花 + 上行琶音和弦 |
+| 控制台签名 | 任意页面首次加载 | DevTools Console 打印公会署名 + slogan |
+
+- 音效全部由 `season-sfx.js` 用 Web Audio API 合成（噪声爆裂 / 正弦铃音 / 三角波琶音），首帧不加载任何音频文件；未点击前不会创建 `AudioContext`。
+- 横幅日期左侧的「音效 开/关」按钮切换 `localStorage['season_sfx']`（仅对有彩蛋的主题显示）。关闭后粒子照常，只是静音。
+- 安全/克制：粒子上限 220、每次点击去抖 110ms、`prefers-reduced-motion` 时不产生粒子、画布 `pointer-events:none` 不挡点击、输入框/下拉/可编辑区内的按键不记入 Konami。
+- 公祭日**不登记任何彩蛋**（`season-eggs.js` 无 memorial 条目，校验脚本有断言）。
+- 新增主题彩蛋：在 `season-eggs.js` 加映射，在 `SeasonEffects.jsx` 的 `onPointerDown` 里加一个分支（生成粒子 + 调 `season-sfx.js` 的播放函数）。
 
 ## 新增一个主题（步骤）
 

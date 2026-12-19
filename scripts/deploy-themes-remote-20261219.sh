@@ -1,8 +1,8 @@
-﻿#!/bin/bash
+#!/bin/bash
 # 瀛ｈ妭涓婚 + 鐩存挱闂村悗鍙版牱寮忥紙绾墠绔骇鐗╋級鍙戝竷鍒?HK 涓荤珯
 set -u
 APP=/var/www/xuanjian-guild
-TAG=20261219-nationalday
+TAG=20261219-eggs
 STAGE=/root/deploy-$TAG
 
 cd "$APP" || exit 1
