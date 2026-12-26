@@ -15,6 +15,7 @@ import RagAdminPanel from '../components/RagAdminPanel';
 import PackAdminPanel from '../components/PackAdminPanel';
 import SubmissionsAdminPanel from '../components/SubmissionsAdminPanel';
 import LiveAdminPanel from '../components/LiveAdminPanel';
+import GisAdminPanel from '../components/GisAdminPanel';
 import { formatDate } from '../utils';
 import PermissionCenter from '../components/permissions/PermissionCenter';
 import UserPermissionTrace from '../components/permissions/UserPermissionTrace';
@@ -50,6 +51,7 @@ const TABS = [
   { key: 'packs', label: '整合包管理' },
   { key: 'submissions', label: '投稿管理' },
   { key: 'live', label: '直播间管理' },
+  { key: 'gis', label: 'GIS 管理' },
   { key: 'team', label: '队伍配置' },
   { key: 'permissions', label: '权限中心' }
 ];
@@ -59,6 +61,7 @@ const TAB_GROUPS = [
   { group: '概览', keys: ['dashboard'] },
   { group: '成员', keys: ['users', 'discipline', 'generations', 'grant', 'team', 'permissions'] },
   { group: '内容', keys: ['posts', 'wiki', 'announcements', 'banners', 'packs', 'submissions', 'live'] },
+  { group: '地图', keys: ['gis'] },
   { group: '经济', keys: ['market', 'shop', 'logs', 'claims', 'tasks', 'verify', 'donation', 'conv', 'express', 'oauth'] },
   { group: '接入', keys: ['paygate', 'paylink', 'pay', 'mod'] },
   { group: '智能', keys: ['rag'] },
@@ -223,6 +226,7 @@ export default function Admin() {
           {tab === 'packs' && <PackAdminPanel />}
           {tab === 'submissions' && <SubmissionsAdminPanel />}
           {tab === 'live' && <LiveAdminPanel showToast={showToast} />}
+          {tab === 'gis' && <GisAdminPanel showToast={showToast} />}
           {tab === 'team' && <TeamAdmin showToast={showToast} />}
           {tab === 'rag' && <RagAdminPanel showToast={showToast} isSuper={user.level >= 2} />}
           {tab === 'permissions' && <PermissionCenter />}

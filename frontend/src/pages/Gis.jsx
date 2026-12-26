@@ -8,13 +8,13 @@
  * 安全约束：前端隐藏按钮不等于鉴权，所有写操作后端 requirePermission 独立校验。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/UI';
 import GisMap from '../components/gis/GisMap';
 import GisInspector from '../components/gis/GisInspector';
-import { GisReviewPanel, GisTerrainPanel, GisHistoryPanel, GisSearchPanel, GisAdminPanel } from '../components/gis/GisPanels';
+import { GisReviewPanel, GisTerrainPanel, GisHistoryPanel, GisSearchPanel } from '../components/gis/GisPanels';
 import { hasPermission } from '../components/permissions/usePermissions';
 import '../styles/gis.css';
 import '../styles/gis-workbench.css';
@@ -46,6 +46,7 @@ export default function Gis() {
     const { user } = useAuth();
     const { showToast } = useToast();
     const [searchParams, setSearchParams] = useSearchParams();
+    const navigate = useNavigate();
     const mapRef = useRef(null);
 
     const can = useMemo(() => ({
@@ -94,7 +95,6 @@ export default function Gis() {
 
     const [panel, setPanel] = useState('attr');
     const [history, setHistory] = useState(null);          // {label, objects}
-    const [stats, setStats] = useState(null);
     const [busy, setBusy] = useState(false);
 
     const currentWorld = useMemo(() => allWorlds.find((w) => w.id === Number(worldId)) || null, [allWorlds, worldId]);
@@ -621,28 +621,6 @@ export default function Gis() {
         if (mapRef.current) mapRef.current.focusOn(x, z, 1);
     };
 
-    const loadStats = async () => {
-        if (!can.admin) return;
-        try {
-            const d = await api.get('/api/gis/admin/stats');
-            setStats(d);
-        } catch (e) { /* ignore */ }
-    };
-    useEffect(() => { if (panel === 'admin') loadStats(); /* eslint-disable-next-line */ }, [panel]);
-
-    const reloadWorlds = async () => {
-        const list = await loadWorlds();
-        // 归档/切换后如果当前世界不可读写，清掉编辑态
-        const cur = list.find((w) => w.id === Number(worldId));
-        if (cur && cur.status !== 'ACTIVE') {
-            setDrawMode('none');
-            setCreating(null);
-            setNewForm(null);
-            setVertexEdit(false);
-            setGeometryDraft(null);
-        }
-    };
-
     // 工作台吃满「站点导航下方」的可用高度：导航是 sticky，高度随断点/字体变化，需实测
     const [navH, setNavH] = useState(64);
     useEffect(() => {
@@ -665,8 +643,7 @@ export default function Gis() {
         { key: 'terrain', label: '地形', show: true },
         { key: 'search', label: '搜索', show: true },
         { key: 'review', label: '审核', show: can.review },
-        { key: 'history', label: '历史', show: can.access },
-        { key: 'admin', label: '管理', show: can.admin }
+        { key: 'history', label: '历史', show: can.access }
     ].filter((t) => t.show);
 
     const drawButtons = [
@@ -812,7 +789,7 @@ export default function Gis() {
                                 const allOn = LAYER_ROWS.every((r) => layerOn(r.key));
                                 LAYER_ROWS.forEach((r) => toggleAnyLayer(r.key, !allOn));
                             }}>{LAYER_ROWS.every((r) => layerOn(r.key)) ? '隐藏全部图层' : '显示全部图层'}</button>
-                            {can.admin && <button className="gwb-menu-item" onClick={() => { setMenu(null); setPanel('admin'); }}>管理（世界 / 服务器 / 审计）</button>}
+                            {can.admin && <button className="gwb-menu-item" onClick={() => { setMenu(null); navigate('/admin#gis'); }}>GIS 管理（在管理后台）</button>}
                         </div>
                     )}
                 </div>
@@ -970,14 +947,14 @@ export default function Gis() {
                     {allWorlds.length > 0 && !allWorlds.some((w) => w.status === 'ACTIVE') && (
                         <div className="gwb-banner">
                             <b>当前没有 ACTIVE 世界。</b>已注册世界均为归档/快照：地图只读；Minecraft 客户端进入本地模式（上传被禁止）。
-                            {can.admin && <button className="gwb-menu-btn" onClick={() => setPanel('admin')}>去启���世界</button>}
+                            {can.admin && <button className="gwb-menu-btn" onClick={() => navigate('/admin#gis')}>去启用世界</button>}
                         </div>
                     )}
                     {allWorlds.length === 0 && (
                         <div className="gwb-banner">
                             尚未注册任何 GIS 世界。
                             {can.admin
-                                ? <button className="gwb-menu-btn" onClick={() => setPanel('admin')}>去注册服务器与世界</button>
+                                ? <button className="gwb-menu-btn" onClick={() => navigate('/admin#gis')}>去注册服务器与世界</button>
                                 : <span>请联系 GIS 管理员。</span>}
                         </div>
                     )}
@@ -1083,7 +1060,7 @@ export default function Gis() {
                 {drawer && (
                     <aside className="gwb-drawer">
                         <div className="gwb-drawer-head">
-                            <span>{({ terrain: '地形', search: '搜索', review: '审核队列', history: '历史', admin: '管理' })[drawer] || ''}</span>
+                            <span>{({ terrain: '地形', search: '搜索', review: '审核队列', history: '历史' })[drawer] || ''}</span>
                             <button className="gwb-icon" onClick={() => setPanel('attr')} aria-label="关闭">×</button>
                         </div>
                         <div className="gwb-drawer-body">
@@ -1132,9 +1109,6 @@ export default function Gis() {
                                         mapRef.current.fitBbox(box);
                                     }}
                                 />
-                            )}
-                            {drawer === 'admin' && can.admin && (
-                                <GisAdminPanel worlds={allWorlds} servers={config ? config.servers : []} stats={stats} canAdmin={can.admin} onChanged={reloadWorlds} />
                             )}
                         </div>
                     </aside>
