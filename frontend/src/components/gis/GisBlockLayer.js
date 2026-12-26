@@ -240,6 +240,8 @@ export function createBlockLayer(L, options = {}) {
                 };
                 if (box.minX >= box.maxX || box.minZ >= box.maxZ) return { chunks: [], truncated: false, empty: true };
             }
+            // 低缩放（lod>=1）：服务端把 2^lod×2^lod 个 chunk 聚合为超块，单瓦片输出行数恒定，直接请求整块 bbox
+            if (lod >= 1) return this._fetchChunks(box, lod);
             // 面积上限 + 区块数上限：超限时收缩到 tile 中心区域（其余透明，放大后自动补全）
             let w = box.maxX - box.minX;
             let h = box.maxZ - box.minZ;
@@ -276,6 +278,11 @@ export function createBlockLayer(L, options = {}) {
                 }
                 return { chunks, truncated: false, cached: true };
             }
+            return this._fetchChunks(box, lod);
+        },
+
+        /** 按 bbox 请求区块数据（带并发去重；lod>=1 时服务端返回超块聚合结果） */
+        async _fetchChunks(box, lod) {
             const qs = new URLSearchParams({
                 worldId: String(this.options.worldId),
                 dimension: this.options.dimension || 'overworld',
@@ -311,7 +318,10 @@ export function createBlockLayer(L, options = {}) {
         _decodeChunk(c) {
             const perSide = Number(c.samplesPerSide) || 16;
             const size = perSide * perSide;
-            const out = { cx: c.cx, cz: c.cz, perSide, mode: c.mode, step: Number(c.step) || 1 };
+            const out = {
+                cx: c.cx, cz: c.cz, perSide, size: Number(c.size) || 16,
+                mode: c.mode, step: Number(c.step) || 1
+            };
             try {
                 if (c.mode === 'surface' && c.blocks) {
                     const b = atob(c.blocks);
@@ -425,10 +435,11 @@ export function createBlockLayer(L, options = {}) {
             let drawn = 0;
             for (const chunk of chunks) {
                 if (chunk.mode !== 'surface') continue;
-                const sampleBlocks = 16 / chunk.perSide;
+                const span = chunk.size || 16;
+                const sampleBlocks = span / chunk.perSide;
                 if (sampleBlocks !== 1) continue;   // lod>0 的降采样数据不做贴图
-                const originX = Math.round((chunk.cx * 16 - tileBBox.minX) * blockPx);
-                const originZ = Math.round((chunk.cz * 16 - tileBBox.minZ) * blockPx);
+                const originX = Math.round((chunk.cx * span - tileBBox.minX) * blockPx);
+                const originZ = Math.round((chunk.cz * span - tileBBox.minZ) * blockPx);
                 for (let sz = 0; sz < chunk.perSide; sz++) {
                     for (let sx = 0; sx < chunk.perSide; sx++) {
                         const hash = chunk.values[sz * chunk.perSide + sx];
@@ -463,11 +474,12 @@ export function createBlockLayer(L, options = {}) {
             const px = new Uint32Array(img.data.buffer);
             const blockPx = Math.pow(2, zoom); // 每方块像素（zoom<0 时 <1）
             for (const chunk of chunks) {
-                const chunkWorldX = chunk.cx * 16;
-                const chunkWorldZ = chunk.cz * 16;
+                const span = chunk.size || 16;
+                const chunkWorldX = chunk.cx * span;
+                const chunkWorldZ = chunk.cz * span;
                 const basePx = Math.round((chunkWorldX - tileBBox.minX) * blockPx);
                 const basePy = Math.round((chunkWorldZ - tileBBox.minZ) * blockPx);
-                const sampleBlocks = 16 / chunk.perSide;
+                const sampleBlocks = span / chunk.perSide;
                 const cellPx = Math.max(1, Math.round(sampleBlocks * blockPx));
                 for (let sz = 0; sz < chunk.perSide; sz++) {
                     for (let sx = 0; sx < chunk.perSide; sx++) {
