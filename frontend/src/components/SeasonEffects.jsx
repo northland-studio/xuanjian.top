@@ -1,7 +1,13 @@
 import { useEffect } from 'react';
 import { activeSeason } from '../lib/season';
 import { eggOf } from '../lib/season-eggs';
-import { playFirecracker, playChime, playFanfare } from '../lib/season-sfx';
+import {
+  playFirecracker,
+  playChime,
+  playFanfare,
+  playSnow,
+  playSlogan
+} from '../lib/season-sfx';
 import { printSignature } from '../lib/console-signature';
 
 /**
@@ -10,6 +16,9 @@ import { printSignature } from '../lib/console-signature';
  * - 只在客户端挂载（服务端/SSG 输出 null），不进入静态渲染。
  * - 一个固定全屏 canvas（pointer-events:none）做粒子，对象池上限 220，粒子耗尽即停 rAF。
  * - 春节：点击 → 红金火花 + 鞭炮声；国庆：点击 → 红黄五角星 + 铃音。
+ * - 元旦：点击 → 飘雪 + 铃音，12/31 最后 45 秒显示跨年倒计时，归零自动烟花。
+ * - 会庆：点击会徽 → 旋转一圈 + 「成立至今 N 天」toast + 金色火花。
+ * - 毛泽东诞辰：点击 → 浮现「为人民服务」浮字 + 低沉钟声。
  * - 公祭日及其它主题：无点击彩蛋（详见 lib/season-eggs.js）。
  * - Konami：↑↑↓↓←→←→ B A → 全屏烟花 + 琶音。
  * - prefers-reduced-motion 时不产生粒子（Konami 仍可触发音效）。
@@ -25,6 +34,8 @@ const COLORS_GOLD = ['#FFD166', '#FFE066', '#F4B942', '#FFF3B0'];
 const COLORS_RED = ['#E63946', '#F04E4E', '#FF7B7B'];
 const COLORS_STAR = ['#FFD166', '#EE1C25', '#FFF3B0', '#E6B84C'];
 const COLORS_FW = ['#FFD166', '#EE1C25', '#7CC7FF', '#FFE9A8', '#FF8E8E'];
+const COLORS_SNOW = ['#FFFFFF', '#DBEAFE', '#E0F2FE'];
+const ANNIVERSARY_START = new Date(2021, 0, 26).getTime();
 
 function pick(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -80,6 +91,46 @@ export default function SeasonEffects() {
       height: 0
     };
     const timers = new Set();
+    const transient = new Set();
+    const dropNode = (el) => {
+      transient.delete(el);
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+    };
+    const showToast = (text) => {
+      const el = document.createElement('div');
+      el.className = 'season-toast';
+      el.setAttribute('role', 'status');
+      el.textContent = text;
+      document.body.appendChild(el);
+      transient.add(el);
+      requestAnimationFrame(() => el.classList.add('is-show'));
+      const id = setTimeout(() => {
+        timers.delete(id);
+        el.classList.remove('is-show');
+        const id2 = setTimeout(() => {
+          timers.delete(id2);
+          dropNode(el);
+        }, 360);
+        timers.add(id2);
+      }, 2400);
+      timers.add(id);
+      return el;
+    };
+    const showFloatText = (text, x, y) => {
+      const el = document.createElement('span');
+      el.className = 'season-float-text';
+      el.setAttribute('aria-hidden', 'true');
+      el.textContent = text;
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+      document.body.appendChild(el);
+      transient.add(el);
+      const id = setTimeout(() => {
+        timers.delete(id);
+        dropNode(el);
+      }, 1900);
+      timers.add(id);
+    };
 
     const computeSeason = () => {
       try {
@@ -210,6 +261,29 @@ export default function SeasonEffects() {
       kick();
     };
 
+    // —— 元旦：细雪下落 ——
+    const spawnSnow = (x, y) => {
+      const n = 14;
+      for (let i = 0; i < n; i++) {
+        addParticle({
+          x: x + (Math.random() - 0.5) * 40,
+          y: y + (Math.random() - 0.5) * 24,
+          vx: (Math.random() - 0.5) * 1.2,
+          vy: 0.4 + Math.random() * 0.9,
+          ttl: 1.2 + Math.random() * 0.8,
+          size: 2 + Math.random() * 2.2,
+          color: pick(COLORS_SNOW),
+          shape: 'dot',
+          gravity: 0.02,
+          drag: 0.99,
+          rot: 0,
+          vr: 0,
+          alpha: 0.95
+        });
+      }
+      kick();
+    };
+
     // —— Konami：金色烟花 ——
     const spawnFirework = (x, y) => {
       const n = 40;
@@ -239,17 +313,43 @@ export default function SeasonEffects() {
     // —— 点击彩蛋 ——
     const onPointerDown = (e) => {
       if (isFormField(e.target)) return;
-      if (reducedMotion()) return;
       const egg = eggOf(state.season);
       if (!egg) return;
       const now = performance.now();
       if (now - state.lastBurst < 110) return;
       state.lastBurst = now;
+      const calm = reducedMotion();
       if (egg === 'firecracker') {
-        spawnFirecracker(e.clientX, e.clientY);
+        if (!calm) spawnFirecracker(e.clientX, e.clientY);
         playFirecracker();
       } else if (egg === 'stars') {
-        spawnStars(e.clientX, e.clientY);
+        if (!calm) spawnStars(e.clientX, e.clientY);
+        playChime();
+      } else if (egg === 'snow') {
+        if (!calm) spawnSnow(e.clientX, e.clientY);
+        playSnow();
+      } else if (egg === 'slogan') {
+        showFloatText('为人民服务', e.clientX, e.clientY);
+        playSlogan();
+      } else if (egg === 'emblem') {
+        const emblem =
+          e.target && e.target.closest
+            ? e.target.closest('.season-banner--anniversary .season-banner-img')
+            : null;
+        if (!emblem) return;
+        emblem.classList.remove('is-spin');
+        // 触发重排，保证连续点击也能重播动画
+        void emblem.offsetWidth;
+        emblem.classList.add('is-spin');
+        const days = Math.max(
+          0,
+          Math.floor((Date.now() - ANNIVERSARY_START) / 86400000)
+        );
+        showToast(`玄剑公会成立于 2021-01-26 · 至今 ${days} 天`);
+        if (!calm) {
+          const rect = emblem.getBoundingClientRect();
+          spawnFirecracker(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        }
         playChime();
       }
     };
@@ -286,6 +386,51 @@ export default function SeasonEffects() {
       }
     };
 
+    // —— 元旦跨年倒计时：仅 12/31 最后 45 秒（及跨年后 10 秒内）显示 ——
+    let countdownEl = null;
+    let newYearCelebrated = false;
+    const clearCountdown = () => {
+      if (countdownEl) {
+        dropNode(countdownEl);
+        countdownEl = null;
+      }
+    };
+    const ensureCountdownEl = () => {
+      if (!countdownEl) {
+        countdownEl = document.createElement('div');
+        countdownEl.className = 'season-countdown';
+        countdownEl.setAttribute('aria-live', 'off');
+        document.body.appendChild(countdownEl);
+        transient.add(countdownEl);
+      }
+      return countdownEl;
+    };
+    const newYearTick = () => {
+      if (state.season !== 'newyear') {
+        clearCountdown();
+        return;
+      }
+      const now = new Date();
+      const y = now.getFullYear();
+      const nextYear = now.getMonth() === 11 ? y + 1 : y;
+      const target = new Date(nextYear, 0, 1).getTime();
+      const left = target - now.getTime();
+      if (left > 45000 || left < -10000) {
+        clearCountdown();
+        return;
+      }
+      if (left <= 0) {
+        ensureCountdownEl().textContent = `新年快乐 · ${nextYear}`;
+        if (!newYearCelebrated) {
+          newYearCelebrated = true;
+          triggerKonami();
+        }
+        return;
+      }
+      ensureCountdownEl().textContent = `距 ${nextYear} 年还有 ${Math.ceil(left / 1000)} 秒`;
+    };
+    const countdownTimer = setInterval(newYearTick, 1000);
+
     // —— 季节切换复查 ——
     const refreshSeason = () => {
       state.season = computeSeason();
@@ -299,8 +444,13 @@ export default function SeasonEffects() {
 
     return () => {
       clearInterval(seasonTimer);
+      clearInterval(countdownTimer);
       timers.forEach((id) => clearTimeout(id));
       timers.clear();
+      transient.forEach((el) => {
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+      });
+      transient.clear();
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);

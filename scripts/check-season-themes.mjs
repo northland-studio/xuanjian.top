@@ -175,5 +175,20 @@ ok(fxSrc.includes('pointer-events:none'), '粒子画布不拦截点击');
 ok(layoutSrc.includes('SeasonEffects'), 'Layout 挂载 SeasonEffects');
 ok(banner.includes('toggleSfx') && baseCss.includes('.season-banner-sfx'), '横幅提供音效开关且有样式');
 
+// 二期彩蛋：元旦飘雪+倒计时 / 会庆会徽 / 毛诞浮字
+const seasonCss = readFileSync(resolve(root, 'frontend/src/styles/seasons.css'), 'utf8');
+ok(eggsSrc.includes("newyear: 'snow'"), '元旦登记了飘雪彩蛋');
+ok(eggsSrc.includes("anniversary: 'emblem'"), '会庆登记了会徽彩蛋');
+ok(eggsSrc.includes("mao: 'slogan'"), '毛泽东诞辰登记了浮字彩蛋');
+ok(eggsSrc.includes('EGG_LABELS') && eggsSrc.includes('点击飘雪'), '彩蛋标签表存在');
+ok(sfxSrc.includes('playSnow') && sfxSrc.includes('playSlogan'), '飘雪/钟声音效已合成');
+ok(fxSrc.includes('playSnow') && fxSrc.includes('spawnSnow'), 'SeasonEffects 接入飘雪');
+ok(fxSrc.includes('playSlogan') && fxSrc.includes('为人民服务'), 'SeasonEffects 接入「为人民服务」浮字');
+ok(fxSrc.includes('season-toast') && fxSrc.includes('2021-01-26'), 'SeasonEffects 接入会庆 toast');
+ok(fxSrc.includes('season-float-text') && fxSrc.includes('.season-banner--anniversary .season-banner-img'), '会徽旋转与浮字节点选择器存在');
+ok(fxSrc.includes('season-countdown') && fxSrc.includes('新年快乐'), '元旦跨年倒计时存在');
+ok(seasonCss.includes('.season-toast') && seasonCss.includes('.season-float-text') && seasonCss.includes('.season-countdown'), '彩蛋浮层样式齐全');
+ok(seasonCss.includes('season-emblem-spin') && seasonCss.includes('.season-banner--anniversary .season-banner-img.is-spin'), '会徽旋转动画样式存在');
+
 console.log(`\n结果：${passed} 通过，${failed} 失败`);
 process.exit(failed ? 1 : 0);

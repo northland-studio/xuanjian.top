@@ -118,6 +118,45 @@ export function playChime() {
   });
 }
 
+/** 元旦 · 飘雪：三点高音铃 */
+export function playSnow() {
+  const c = getCtx();
+  if (!c) return;
+  const t0 = c.currentTime + 0.01;
+  [1046.5, 1318.5, 1568].forEach((f, i) => {
+    const o = c.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(f, t0 + i * 0.055);
+    const g = c.createGain();
+    const st = t0 + i * 0.055;
+    g.gain.setValueAtTime(0.0001, st);
+    g.gain.exponentialRampToValueAtTime(0.055, st + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, st + 0.45);
+    o.connect(g).connect(c.destination);
+    o.start(st);
+    o.stop(st + 0.5);
+  });
+}
+
+/** 毛泽东诞辰 · 浮字：低沉的钟声式长音（G3 + D4） */
+export function playSlogan() {
+  const c = getCtx();
+  if (!c) return;
+  const t0 = c.currentTime + 0.01;
+  [196, 293.66].forEach((f, i) => {
+    const o = c.createOscillator();
+    o.type = i === 0 ? 'sine' : 'triangle';
+    o.frequency.setValueAtTime(f, t0);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(i === 0 ? 0.16 : 0.06, t0 + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.1);
+    o.connect(g).connect(c.destination);
+    o.start(t0);
+    o.stop(t0 + 1.15);
+  });
+}
+
 /** Konami 秘技：上行琶音 + 收尾和弦 */
 export function playFanfare() {
   const c = getCtx();
