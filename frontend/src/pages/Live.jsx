@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import Hls from 'hls.js';
 import { api, apiBase, getToken } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -7,11 +7,13 @@ import '../styles/live.css';
 
 /**
  * 玄剑公会直播间
- *  - 视频：HLS（hls.js），媒体流直连 4H8G 的 live.xuanjian.top（带签名 token）
- *  - 未登录：试看（默认 60s，按 IP 限制一次，试看结束遮罩提示登录）
- *  - 弹幕：WebSocket /api/live/ws；聊天室 + 弹幕飘过
+ *  - 单频道：/live（默认频道 main）
+ *  - 多路直播（赛事）：/live/e/:slug —— 多个主播位（视角）聚合在同一页面，共享聊天室，点视角切换
+ *  - 视频：HLS（hls.js），媒体流走 live.xuanjian.top（带签名 token；赛事令牌覆盖赛事全部视角）
+ *  - 未登录：试看（默认 60s，服务端用签名 cookie 固定试看起点）
+ *  - 弹幕：WebSocket /api/live/ws（?slug= 或 ?event=）
  */
-const SLUG = 'main';
+const DEFAULT_SLUG = 'main';
 
 function wsBase() {
     if (typeof window === 'undefined') return '';
@@ -22,12 +24,33 @@ function wsBase() {
 
 let danmakuSeq = 0;
 
+/** 合并服务端推来的流信息，保留本地附带的 roleLabel/sort/streamId */
+function mergeStream(local, remote) {
+    const r = remote || {};
+    const out = { ...local, ...r };
+    out.roleLabel = (local && local.roleLabel) || r.roleLabel || '';
+    out.sort = local && typeof local.sort === 'number' ? local.sort : (typeof r.sort === 'number' ? r.sort : 0);
+    out.streamId = (local && local.streamId) || r.streamId || 0;
+    return out;
+}
+
+function normalizeStreams(list) {
+    return (Array.isArray(list) ? list : [])
+        .filter(s => s && s.slug)
+        .map(s => ({ streamId: s.streamId || 0, roleLabel: s.roleLabel || '', sort: typeof s.sort === 'number' ? s.sort : 0, ...s }));
+}
+
 export default function Live() {
+    const { eventSlug = '' } = useParams();
+    const [searchParams] = useSearchParams();
+    const streamSlug = (searchParams.get('slug') || DEFAULT_SLUG).trim().toLowerCase() || DEFAULT_SLUG;
+    const isEvent = !!eventSlug;
     const { user } = useAuth();
-    const navigate = useNavigate();
 
     const [cfg, setCfg] = useState(null);
-    const [stream, setStream] = useState(null);
+    const [ev, setEv] = useState(null);
+    const [streams, setStreams] = useState([]);
+    const [activeSlug, setActiveSlug] = useState(DEFAULT_SLUG);
     const [online, setOnline] = useState(0);
     const [messages, setMessages] = useState([]);
     const [danmakus, setDanmakus] = useState([]);
@@ -40,16 +63,28 @@ export default function Live() {
     const [loading, setLoading] = useState(true);
     const [muted, setMuted] = useState(true);
     const [errMsg, setErrMsg] = useState('');
+    const [activeEvents, setActiveEvents] = useState([]);
 
     const videoRef = useRef(null);
     const hlsRef = useRef(null);
     const wsRef = useRef(null);
     const chatRef = useRef(null);
     const deadlineRef = useRef(0);
-    const streamStatusRef = useRef('idle');
-    const tokenBusyRef = useRef(false);
+    const streamsRef = useRef([]);
+    const activeSlugRef = useRef(DEFAULT_SLUG);
+    const playSeqRef = useRef(0);
     const msgIdRef = useRef(1);
     const selfRef = useRef(null);
+
+    const active = useMemo(
+        () => streams.find(s => s.slug === activeSlug) || streams[0] || null,
+        [streams, activeSlug]
+    );
+    const streamLive = !!(active && active.status === 'live');
+    const anyLive = streams.some(s => s.status === 'live');
+    const pageTitle = isEvent
+        ? ((ev && ev.title) || '多路直播')
+        : ((active && active.title) || '玄剑公会直播间');
 
     const pushDanmaku = useCallback((text, kind) => {
         const lanes = 8;
@@ -79,23 +114,38 @@ export default function Live() {
         }
     }, []);
 
-    /** 获取播放令牌并拉流 */
-    const startPlayback = useCallback(async () => {
-        if (tokenBusyRef.current) return;
-        tokenBusyRef.current = true;
+    /** 获取播放令牌并拉取指定视角（slug）的流 */
+    const startPlayback = useCallback(async (slug) => {
+        const targetSlug = slug || activeSlugRef.current || DEFAULT_SLUG;
+        const st = (streamsRef.current.find(s => s.slug === targetSlug) || {}).status;
+        if (st !== 'live') return;
+        const seq = ++playSeqRef.current;
         try {
-            if (streamStatusRef.current !== 'live') return;
-            const r = await api.post('/api/live/play-token', { slug: SLUG });
-            if (!r || !r.token || !r.urls || !r.urls.hls) return;
+            const body = isEvent ? { event: eventSlug } : { slug: streamSlug };
+            const r = await api.post('/api/live/play-token', body);
+            if (seq !== playSeqRef.current) return;
+            if (!r || !r.token) return;
+            const url = (r.urlsBySlug && r.urlsBySlug[targetSlug] && r.urlsBySlug[targetSlug].hls)
+                || (r.urls && r.urls.hls);
+            if (!url) return;
+
             deadlineRef.current = r.expiresAt * 1000;
             if (r.guest) setPreviewLeft(Math.max(0, r.expiresAt - Math.floor(Date.now() / 1000)));
             else setPreviewLeft(null);
+
+            // 用 play-token 返回的 streams 同步各视角的最新状态（赛事模式：令牌覆盖全部视角）
+            if (Array.isArray(r.streams) && r.streams.length) {
+                const map = new Map(r.streams.map(s => [s.slug, s]));
+                let next = streamsRef.current.map(x => (map.has(x.slug) ? mergeStream(x, map.get(x.slug)) : x));
+                if (!isEvent) next = normalizeStreams(r.streams.slice(0, 1));
+                streamsRef.current = next;
+                setStreams(next);
+            }
 
             const video = videoRef.current;
             if (!video) return;
             destroyHls();
 
-            const src = r.urls.hls;
             if (Hls.isSupported()) {
                 const hls = new Hls({
                     lowLatencyMode: false,
@@ -103,11 +153,11 @@ export default function Live() {
                     manifestLoadingMaxRetry: 2,
                     manifestLoadingRetryDelay: 1500,
                     fragLoadingMaxRetry: 2,
-                    xhrSetup: (xhr, url) => {
+                    xhrSetup: (xhr, reqUrl) => {
                         xhr.withCredentials = false;
                         // 每个分片/清单请求都带上播放令牌（live.xuanjian.top 的 nginx auth_request 按 ?token= 校验）
                         try {
-                            const u = new URL(url, window.location.href);
+                            const u = new URL(reqUrl, window.location.href);
                             u.searchParams.set('token', r.token);
                             xhr.open('GET', u.toString(), true);
                         } catch { /* 忽略 */ }
@@ -116,10 +166,11 @@ export default function Live() {
                 hlsRef.current = hls;
                 hls.on(Hls.Events.ERROR, (_, data) => {
                     if (data && data.fatal) {
-                        // 401/403（如令牌过期）：销毁，稍后按状态重试
                         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
                             setErrMsg('拉流失败，重试中…');
-                            setTimeout(() => { if (streamStatusRef.current === 'live') startPlayback(); }, 3000);
+                            setTimeout(() => {
+                                if (activeSlugRef.current === targetSlug) startPlayback(targetSlug);
+                            }, 3000);
                         } else {
                             setErrMsg('播放异常，请刷新页面重试');
                         }
@@ -127,7 +178,7 @@ export default function Live() {
                         hlsRef.current = null;
                     }
                 });
-                hls.loadSource(src);
+                hls.loadSource(url);
                 hls.attachMedia(video);
                 hls.on(Hls.Events.MANIFEST_PARSED, () => {
                     setErrMsg('');
@@ -135,11 +186,12 @@ export default function Live() {
                     video.play().catch(() => { /* 自动播放被拦截时，用户点播放即可 */ });
                 });
             } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-                video.src = src;
+                video.src = url;
                 video.muted = true;
                 video.play().catch(() => { /* 忽略 */ });
             }
         } catch (e) {
+            if (seq !== playSeqRef.current) return;
             const code = e && e.status;
             if (code === 401) {
                 setBlocked({ title: '登录后观看直播', message: e.message || '登录账号后即可观看完整直播。' });
@@ -152,29 +204,69 @@ export default function Live() {
             } else {
                 setErrMsg(e.message || '拉流失败');
             }
-        } finally {
-            tokenBusyRef.current = false;
         }
-    }, [destroyHls]);
+    }, [isEvent, eventSlug, streamSlug, destroyHls]);
 
-    /* ---------- 首次加载：配置 + 弹幕 WS ---------- */
+    /** 切换视角（赛事模式） */
+    const switchTo = useCallback((slug) => {
+        if (!slug || slug === activeSlugRef.current) return;
+        activeSlugRef.current = slug;
+        setActiveSlug(slug);
+        setBlocked(null);
+        setErrMsg('');
+        const st = (streamsRef.current.find(s => s.slug === slug) || {}).status;
+        if (st === 'live') startPlayback(slug);
+        else { destroyHls(); setPreviewLeft(null); }
+    }, [startPlayback, destroyHls]);
+
+    /* ---------- 首次加载 / 切换赛事：配置 ---------- */
     useEffect(() => {
         let alive = true;
+        setLoading(true);
+        setCfg(null);
+        setEv(null);
+        setStreams([]);
+        streamsRef.current = [];
+        setActiveSlug(streamSlug);
+        activeSlugRef.current = streamSlug;
+        setBlocked(null);
+        setErrMsg('');
+        setMessages([]);
+        setPreviewLeft(null);
+        setActiveEvents([]);
+        playSeqRef.current++;
         (async () => {
             try {
-                const r = await api.get(`/api/live/config?slug=${SLUG}`);
+                const r = await api.get(isEvent
+                    ? `/api/live/config?event=${encodeURIComponent(eventSlug)}`
+                    : `/api/live/config?slug=${encodeURIComponent(streamSlug)}`);
                 if (!alive) return;
                 setCfg(r);
-                setStream(r.stream);
-                streamStatusRef.current = r.stream ? r.stream.status : 'idle';
+                setEv(r.event || null);
+                const list = normalizeStreams(r.streams && r.streams.length ? r.streams : (r.stream ? [r.stream] : []));
+                setStreams(list);
+                streamsRef.current = list;
+                const prim = isEvent
+                    ? (list.find(s => r.event && s.streamId === r.event.primaryStreamId) || list[0])
+                    : list[0];
+                const slug0 = prim ? prim.slug : streamSlug;
+                setActiveSlug(slug0);
+                activeSlugRef.current = slug0;
+                if (!isEvent && prim && prim.status === 'live') startPlayback(slug0);
             } catch (e) {
                 setErrMsg(e.message || '加载直播间失败');
             } finally {
                 if (alive) setLoading(false);
             }
         })();
+        // 单频道模式：看看有没有正在进行的赛事（多路直播入口）
+        if (!isEvent) {
+            api.get('/api/live/events').then(r => {
+                if (alive) setActiveEvents(Array.isArray(r && r.events) ? r.events : []);
+            }).catch(() => { /* 忽略 */ });
+        }
         return () => { alive = false; };
-    }, []);
+    }, [eventSlug, isEvent, streamSlug, startPlayback]);
 
     /* ---------- WebSocket ---------- */
     useEffect(() => {
@@ -185,7 +277,8 @@ export default function Live() {
         const connect = () => {
             if (closed) return;
             const token = getToken() || '';
-            const url = `${wsBase()}/api/live/ws?slug=${SLUG}${token ? `&token=${encodeURIComponent(token)}` : ''}`;
+            const qs = isEvent ? `event=${encodeURIComponent(eventSlug)}` : `slug=${encodeURIComponent(streamSlug)}`;
+            const url = `${wsBase()}/api/live/ws?${qs}${token ? `&token=${encodeURIComponent(token)}` : ''}`;
             let ws;
             try { ws = new WebSocket(url); } catch { setWsState('error'); return; }
             wsRef.current = ws;
@@ -202,10 +295,25 @@ export default function Live() {
                     setOnline(Number(m.online) || 0);
                     const hist = (m.history || []).map(x => ({ ...x, localId: 'h' + (x.id || msgIdRef.current++) }));
                     setMessages(hist.slice(-200));
-                    if (m.stream) {
-                        setStream(m.stream);
-                        streamStatusRef.current = m.stream.status || 'idle';
-                        if (m.stream.status === 'live') startPlayback();
+                    if (m.mode === 'event' || m.event) {
+                        setEv(m.event || null);
+                        const list = normalizeStreams(m.streams || []);
+                        setStreams(list);
+                        streamsRef.current = list;
+                        let cur = activeSlugRef.current;
+                        if (!list.some(s => s.slug === cur)) {
+                            const prim = list.find(s => m.event && s.streamId === m.event.primaryStreamId) || list[0];
+                            cur = prim ? prim.slug : DEFAULT_SLUG;
+                            activeSlugRef.current = cur;
+                            setActiveSlug(cur);
+                        }
+                        const curStream = list.find(s => s.slug === cur);
+                        if (curStream && curStream.status === 'live') startPlayback(cur);
+                    } else if (m.stream) {
+                        const list = normalizeStreams([m.stream]);
+                        setStreams(list);
+                        streamsRef.current = list;
+                        if (m.stream.status === 'live') startPlayback(m.stream.slug || DEFAULT_SLUG);
                     }
                 } else if (m.type === 'online') {
                     setOnline(Number(m.count) || 0);
@@ -233,15 +341,32 @@ export default function Live() {
                     setChatHint(m.reason || '发送失败');
                 } else if (m.type === 'stream') {
                     const s = m.stream || {};
-                    setStream(s);
-                    const st = s.status || 'idle';
-                    streamStatusRef.current = st;
-                    if (st === 'live') {
-                        setBlocked(null);
-                        startPlayback();
-                    } else {
-                        destroyHls();
-                        setPreviewLeft(null);
+                    if (!s.slug) return;
+                    const prev = streamsRef.current;
+                    const had = prev.some(x => x.slug === s.slug);
+                    const next = had
+                        ? prev.map(x => (x.slug === s.slug ? mergeStream(x, s) : x))
+                        : [...prev, mergeStream({ streamId: 0, roleLabel: '', sort: prev.length }, s)];
+                    streamsRef.current = next;
+                    setStreams(next);
+                    const cur = activeSlugRef.current;
+                    if (s.slug === cur) {
+                        if (s.status === 'live') {
+                            setBlocked(null);
+                            startPlayback(cur);
+                        } else {
+                            destroyHls();
+                            setPreviewLeft(null);
+                        }
+                    } else if (s.status === 'live') {
+                        // 当前视角没在直播、而别的视角开播了 → 自动切过去（观众不会停在黑屏）
+                        const curLive = (next.find(x => x.slug === cur) || {}).status === 'live';
+                        if (!curLive) {
+                            activeSlugRef.current = s.slug;
+                            setActiveSlug(s.slug);
+                            setBlocked(null);
+                            startPlayback(s.slug);
+                        }
                     }
                 }
             };
@@ -249,7 +374,7 @@ export default function Live() {
                 if (closed) return;
                 setWsState('closed');
                 if (ev && ev.code === 4004) {
-                    setChatHint('你已被移出直播间');
+                    setChatHint('直播间不存在');
                     return;
                 }
                 retry = setTimeout(connect, 3000);
@@ -263,7 +388,7 @@ export default function Live() {
             if (retry) clearTimeout(retry);
             try { wsRef.current && wsRef.current.close(); } catch { /* 忽略 */ }
         };
-    }, [cfg, startPlayback, pushDanmaku, destroyHls]);
+    }, [cfg, eventSlug, isEvent, streamSlug, startPlayback, pushDanmaku, destroyHls]);
 
     /* ---------- 试看倒计时 ---------- */
     useEffect(() => {
@@ -304,8 +429,10 @@ export default function Live() {
         setChatHint('');
     };
 
-    const streamLive = stream && stream.status === 'live';
-    const loginHref = useMemo(() => `/login?redirect=${encodeURIComponent('/live')}`, []);
+    const loginHref = useMemo(() => {
+        const back = isEvent ? `/live/e/${eventSlug}` : (streamSlug === DEFAULT_SLUG ? '/live' : `/live?slug=${streamSlug}`);
+        return `/login?redirect=${encodeURIComponent(back)}`;
+    }, [isEvent, eventSlug, streamSlug]);
 
     if (loading) {
         return <div className="live-page"><div className="live-loading"><div className="spinner" /></div></div>;
@@ -323,14 +450,39 @@ export default function Live() {
         );
     }
 
+    if (isEvent && cfg && !ev) {
+        return (
+            <div className="live-page">
+                <div className="live-offline-card">
+                    <h1>直播活动不存在</h1>
+                    <p>活动可能已下线，去看看其他直播吧。</p>
+                    <Link to="/live" className="live-btn primary">返回直播间</Link>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div className="live-page">
             <div className="live-wrap">
                 <div className="live-main">
+                    {/* 单频道模式下，有进行中的多路直播时给个入口 */}
+                    {!isEvent && activeEvents.length > 0 && (
+                        <div className="live-event-links">
+                            {activeEvents.map(e => (
+                                <Link key={e.id} to={`/live/e/${e.slug}`} className="live-event-link">
+                                    <span className="live-badge live">活动中</span>
+                                    <span className="live-event-link-title">{e.title}</span>
+                                    <span className="live-event-link-go">进入多路直播 →</span>
+                                </Link>
+                            ))}
+                        </div>
+                    )}
+
                     {/* 视频区 */}
                     <div className="live-screen">
                         <video ref={videoRef} className="live-video" playsInline controls={!blocked && streamLive}
-                            poster={stream && stream.coverUrl ? stream.coverUrl : undefined} />
+                            poster={active && active.coverUrl ? active.coverUrl : (ev && ev.coverUrl ? ev.coverUrl : undefined)} />
 
                         {/* 弹幕层 */}
                         {streamLive && !blocked && (
@@ -347,8 +499,14 @@ export default function Live() {
                         {/* 未开播 / 遮罩 */}
                         {!streamLive && !blocked && (
                             <div className="live-curtain">
-                                <div className="live-curtain-title">{stream && stream.title ? stream.title : '玄剑公会直播间'}</div>
-                                <div className="live-curtain-sub">直播还没开始 · 开播后自动播放</div>
+                                <div className="live-curtain-title">{pageTitle}</div>
+                                <div className="live-curtain-sub">
+                                    {isEvent && anyLive
+                                        ? '当前视角未开播 · 可在下方切换其他视角'
+                                        : (isEvent && streams.length === 0
+                                            ? '赛事尚未配置直播视角'
+                                            : '直播还没开始 · 开播后自动播放')}
+                                </div>
                             </div>
                         )}
                         {blocked && (
@@ -373,7 +531,7 @@ export default function Live() {
                                 {streamLive
                                     ? <span className="live-badge live">直播中</span>
                                     : <span className="live-badge idle">未开播</span>}
-                                <span className="live-title">{stream && stream.title ? stream.title : '玄剑公会直播间'}</span>
+                                <span className="live-title">{pageTitle}</span>
                             </div>
                             <div className="live-bar-right">
                                 <span className="live-online">在线 {online}</span>
@@ -388,8 +546,26 @@ export default function Live() {
                         </div>
                     </div>
 
-                    {stream && stream.description && (
-                        <div className="live-desc">{stream.description}</div>
+                    {/* 多路视角切换条（赛事模式，≥2 个视角时显示） */}
+                    {isEvent && streams.length > 1 && (
+                        <div className="live-views" role="tablist" aria-label="直播视角">
+                            {streams.map(s => (
+                                <button key={s.slug}
+                                    role="tab"
+                                    aria-selected={s.slug === activeSlug}
+                                    className={`live-view-chip ${s.slug === activeSlug ? 'is-active' : ''} ${s.status === 'live' ? 'is-live' : 'is-off'}`}
+                                    onClick={() => switchTo(s.slug)}
+                                    title={s.description || s.title || s.slug}>
+                                    <span className="live-view-dot" />
+                                    <span className="live-view-name">{s.roleLabel || s.title || s.slug}</span>
+                                    <span className="live-view-state">{s.status === 'live' ? '直播中' : '未开播'}</span>
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
+                    {(isEvent ? (ev && ev.description) : (active && active.description)) && (
+                        <div className="live-desc">{isEvent ? ev.description : active.description}</div>
                     )}
                 </div>
 

@@ -261,3 +261,67 @@
 }
 .live-offline-card h1 { font-size: 20px; margin: 0; }
 .live-offline-card p { font-size: 13px; color: #9fb0c8; margin: 0; }
+
+/* ============ 多路直播：视角切换条 / 赛事入口 ============ */
+.live-views {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+.live-view-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+    padding: 7px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, .12);
+    background: rgba(255, 255, 255, .04);
+    color: #cbd8e8;
+    font-size: 13px;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: border-color .15s, background .15s, color .15s;
+}
+.live-view-chip:hover { background: rgba(255, 255, 255, .09); }
+.live-view-chip.is-active {
+    border-color: #3f83e0;
+    background: rgba(0, 74, 173, .34);
+    color: #fff;
+}
+.live-view-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: none;
+    background: #64748b;
+}
+.live-view-chip.is-live .live-view-dot { background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, .25); }
+.live-view-name {
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 220px;
+}
+.live-view-state { font-size: 12px; color: #8ea2bb; }
+.live-view-chip.is-live .live-view-state { color: #ff9a9a; }
+.live-view-chip.is-active .live-view-state { color: #cfe0f7; }
+
+.live-event-links { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.live-event-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(63, 131, 224, .45);
+    background: linear-gradient(90deg, rgba(0, 74, 173, .3), rgba(0, 74, 173, .08));
+    color: #e8edf5;
+    text-decoration: none;
+    font-size: 14px;
+}
+.live-event-link:hover { border-color: #3f83e0; text-decoration: none; }
+.live-event-link-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-event-link-go { margin-left: auto; color: #9cc3ef; font-size: 13px; white-space: nowrap; }

@@ -87,3 +87,5 @@ _qr/
 _tmp/
 frontend/dist.tgz
 frontend/dist-ssr.tgz
+_tmp_token.txt
+_tmp_settoken.js

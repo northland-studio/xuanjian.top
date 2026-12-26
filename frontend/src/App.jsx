@@ -118,6 +118,7 @@ function MainSite() {
         {/* 玄剑 GIS：世界地图、城区/道路/Marker 编辑审核、地形与历史地图 */}
         <Route path="/gis" element={<GisErrorBoundary><Gis /></GisErrorBoundary>} />
         <Route path="/live" element={<Live />} />
+        <Route path="/live/e/:eventSlug" element={<Live />} />
         <Route path="/chat" element={<ChatPage />} />
         <Route path="/chat/:userId" element={<ChatPage />} />
         <Route path="/projections" element={<Projections />} />
