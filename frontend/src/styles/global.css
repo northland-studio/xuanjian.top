@@ -541,6 +541,67 @@ img {
   justify-content: flex-end;
 }
 
+/* 系统通知订阅提示（临时弹窗）：高于公告弹窗（5000），避免被盖住 */
+.notify-prompt-overlay {
+  z-index: 5200;
+}
+
+.notify-prompt {
+  max-width: 440px;
+}
+
+.notify-prompt-text {
+  margin: 0 0 10px;
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--text);
+}
+
+.notify-prompt-list {
+  margin: 0 0 12px;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 1.85;
+  color: var(--text);
+}
+
+.notify-prompt-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+
+.notify-prompt-msg {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.notify-prompt-msg.is-ok { color: var(--success); }
+.notify-prompt-msg.is-err { color: var(--danger); }
+
+.notify-prompt-footer {
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.notify-prompt-never {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.notify-prompt-actions {
+  display: flex;
+  gap: 10px;
+}
+
 /* 弹窗公告 */
 .announcement-popup-overlay {
   position: fixed;

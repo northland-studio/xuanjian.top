@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import Layout from './components/Layout';
 import AnnouncementPopup from './components/AnnouncementPopup';
+import NotifyPermissionModal from './components/NotifyPermissionModal';
 import UpdateCheck from './components/UpdateCheck';
 import Home from './pages/Home';
 const Login = lazy(() => import('./pages/Login'));
@@ -145,6 +146,7 @@ export default function App() {
   return (
     <>
       <AnnouncementPopup />
+      <NotifyPermissionModal />
       <UpdateCheck />
       <Suspense fallback={<div style={{ padding: "120px 16px", textAlign: "center", color: "#8a94a6", fontSize: 14 }}>加载中…</div>}><Routes>
         {/* 独立前端子路由：不挂载主站导航栏（/gdars /gmirs 后续 CNAME 绑定子域名） */}

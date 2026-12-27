@@ -65,7 +65,23 @@ export default function Live() {
     const [errMsg, setErrMsg] = useState('');
     const [activeEvents, setActiveEvents] = useState([]);
 
+    /* ---------- 自研播放器控件 ---------- */
+    const [playing, setPlaying] = useState(false);
+    const [userPaused, setUserPaused] = useState(false);
+    const [volume, setVolume] = useState(1);
+    const [liveLatency, setLiveLatency] = useState(0);
+    const [ctlsVisible, setCtlsVisible] = useState(true);
+    const [isFullscreen, setIsFullscreen] = useState(false);
+    const [pipped, setPipped] = useState(false);
+    const [pipSupported, setPipSupported] = useState(false);
+    const [danmakuOn, setDanmakuOn] = useState(() => {
+        try { return localStorage.getItem('xj_live_danmaku') !== '0'; } catch { return true; }
+    });
+
     const videoRef = useRef(null);
+    const screenRef = useRef(null);
+    const ctlsTimerRef = useRef(null);
+    const pausedByUserRef = useRef(false);
     const hlsRef = useRef(null);
     const wsRef = useRef(null);
     const chatRef = useRef(null);
@@ -112,6 +128,10 @@ export default function Live() {
             v.removeAttribute('src');
             try { v.load(); } catch { /* 忽略 */ }
         }
+        pausedByUserRef.current = false;
+        setUserPaused(false);
+        setPlaying(false);
+        setLiveLatency(0);
     }, []);
 
     /** 获取播放令牌并拉取指定视角（slug）的流 */
@@ -218,6 +238,135 @@ export default function Live() {
         if (st === 'live') startPlayback(slug);
         else { destroyHls(); setPreviewLeft(null); }
     }, [startPlayback, destroyHls]);
+
+    /* ---------- 自研播放器控件：播放/暂停、音量、追帧、全屏、画中画、弹幕开关 ---------- */
+    const pokeCtls = useCallback(() => {
+        setCtlsVisible(true);
+        if (ctlsTimerRef.current) clearTimeout(ctlsTimerRef.current);
+        ctlsTimerRef.current = setTimeout(() => {
+            const v = videoRef.current;
+            if (v && !v.paused) setCtlsVisible(false);
+        }, 2800);
+    }, []);
+
+    useEffect(() => () => { if (ctlsTimerRef.current) clearTimeout(ctlsTimerRef.current); }, []);
+
+    const togglePlay = useCallback(() => {
+        const v = videoRef.current;
+        if (!v) return;
+        if (v.paused) {
+            pausedByUserRef.current = false;
+            // 直播追帧：落后直播边缘较多时直接跳到最新
+            try {
+                const s = v.seekable;
+                if (s && s.length) {
+                    const end = s.end(s.length - 1);
+                    if (end - v.currentTime > 3) v.currentTime = Math.max(0, end - 0.3);
+                }
+            } catch { /* 忽略 */ }
+            v.play().catch(() => { /* 忽略 */ });
+        } else {
+            pausedByUserRef.current = true;
+            v.pause();
+        }
+    }, []);
+
+    const seekLive = useCallback(() => {
+        const v = videoRef.current;
+        if (!v) return;
+        try {
+            const s = v.seekable;
+            if (s && s.length) v.currentTime = Math.max(0, s.end(s.length - 1) - 0.3);
+        } catch { /* 忽略 */ }
+        pausedByUserRef.current = false;
+        v.play().catch(() => { /* 忽略 */ });
+    }, []);
+
+    const toggleMute = useCallback(() => {
+        const v = videoRef.current;
+        if (!v) return;
+        v.muted = !v.muted;
+        if (!v.muted) v.play().catch(() => { /* 忽略 */ });
+    }, []);
+
+    const onVolumeChange = useCallback((e) => {
+        const v = videoRef.current;
+        if (!v) return;
+        const val = Number(e.target.value);
+        v.volume = val;
+        v.muted = val === 0;
+        if (val > 0) v.play().catch(() => { /* 忽略 */ });
+    }, []);
+
+    const toggleFullscreen = useCallback(() => {
+        const el = screenRef.current;
+        const v = videoRef.current;
+        if (typeof document === 'undefined') return;
+        if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+        if (el && el.requestFullscreen) el.requestFullscreen().catch(() => {});
+        else if (v && v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+    }, []);
+
+    const togglePip = useCallback(async () => {
+        const v = videoRef.current;
+        if (!v) return;
+        try {
+            if (document.pictureInPictureElement) { await document.exitPictureInPicture(); return; }
+            if (document.pictureInPictureEnabled && v.requestPictureInPicture) { await v.requestPictureInPicture(); return; }
+            if (v.webkitSetPresentationMode) {
+                v.webkitSetPresentationMode(v.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture');
+            }
+        } catch { /* 忽略 */ }
+    }, []);
+
+    const toggleDanmaku = useCallback(() => {
+        setDanmakuOn(on => {
+            const next = !on;
+            try { localStorage.setItem('xj_live_danmaku', next ? '1' : '0'); } catch { /* 忽略 */ }
+            return next;
+        });
+    }, []);
+
+    // 全屏状态 & 画中画能力探测
+    useEffect(() => {
+        const onFs = () => setIsFullscreen(!!document.fullscreenElement);
+        document.addEventListener('fullscreenchange', onFs);
+        const v = videoRef.current;
+        setPipSupported(!!(document.pictureInPictureEnabled || (v && v.webkitSetPresentationMode)));
+        return () => document.removeEventListener('fullscreenchange', onFs);
+    }, []);
+
+    // 直播延迟（画面落后直播边缘的秒数）
+    useEffect(() => {
+        if (!playing) return;
+        const t = setInterval(() => {
+            const v = videoRef.current;
+            if (!v) return;
+            try {
+                const s = v.seekable;
+                if (s && s.length) {
+                    const lag = s.end(s.length - 1) - v.currentTime;
+                    if (Number.isFinite(lag)) setLiveLatency(Math.max(0, Math.round(lag)));
+                }
+            } catch { /* 忽略 */ }
+        }, 1000);
+        return () => clearInterval(t);
+    }, [playing]);
+
+    // 键盘快捷键：空格/K 播放暂停，M 静音，F 全屏
+    useEffect(() => {
+        if (!streamLive || blocked) return;
+        const onKey = (e) => {
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
+            const t = e.target;
+            if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+            if (e.key === ' ' || e.key === 'k' || e.key === 'K') { e.preventDefault(); togglePlay(); }
+            else if (e.key === 'm' || e.key === 'M') { toggleMute(); }
+            else if (e.key === 'f' || e.key === 'F') { toggleFullscreen(); }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [streamLive, blocked, togglePlay, toggleMute, toggleFullscreen]);
 
     /* ---------- 首次加载 / 切换赛事：配置 ---------- */
     useEffect(() => {
@@ -480,12 +629,26 @@ export default function Live() {
                     )}
 
                     {/* 视频区 */}
-                    <div className="live-screen">
-                        <video ref={videoRef} className="live-video" playsInline controls={!blocked && streamLive}
-                            poster={active && active.coverUrl ? active.coverUrl : (ev && ev.coverUrl ? ev.coverUrl : undefined)} />
+                    <div className="live-screen" ref={screenRef}
+                        onMouseMove={pokeCtls} onTouchStart={pokeCtls}>
+                        <video ref={videoRef} className="live-video" playsInline
+                            poster={active && active.coverUrl ? active.coverUrl : (ev && ev.coverUrl ? ev.coverUrl : undefined)}
+                            onClick={() => { if (streamLive && !blocked) togglePlay(); }}
+                            onPlay={() => { setPlaying(true); setUserPaused(false); setErrMsg(''); pokeCtls(); }}
+                            onPause={() => {
+                                setPlaying(false);
+                                setUserPaused(pausedByUserRef.current);
+                                if (pausedByUserRef.current) setCtlsVisible(true);
+                            }}
+                            onVolumeChange={() => {
+                                const v = videoRef.current;
+                                if (v) { setMuted(v.muted); setVolume(v.volume); }
+                            }}
+                            onEnterPictureInPicture={() => setPipped(true)}
+                            onLeavePictureInPicture={() => setPipped(false)} />
 
                         {/* 弹幕层 */}
-                        {streamLive && !blocked && (
+                        {danmakuOn && streamLive && !blocked && (
                             <div className="live-danmaku-layer" aria-hidden="true">
                                 {danmakus.map(d => (
                                     <span key={d.id} className={`live-danmaku ${d.kind === 'system' ? 'system' : ''}`}
@@ -525,25 +688,66 @@ export default function Live() {
 
                         {errMsg && <div className="live-err">{errMsg}</div>}
 
-                        {/* 控制条 */}
-                        <div className="live-bar">
-                            <div className="live-bar-left">
-                                {streamLive
-                                    ? <span className="live-badge live">直播中</span>
-                                    : <span className="live-badge idle">未开播</span>}
-                                <span className="live-title">{pageTitle}</span>
-                            </div>
-                            <div className="live-bar-right">
-                                <span className="live-online">在线 {online}</span>
-                                <button className="live-btn small" onClick={() => {
-                                    const v = videoRef.current;
-                                    if (!v) return;
-                                    v.muted = !v.muted;
-                                    setMuted(v.muted);
-                                    if (!v.muted) v.play().catch(() => { /* 忽略 */ });
-                                }}>{muted ? '开声音' : '静音'}</button>
-                            </div>
+                        {/* 顶部信息条 */}
+                        <div className="live-top">
+                            {streamLive
+                                ? <span className="live-badge live">直播中</span>
+                                : <span className="live-badge idle">未开播</span>}
+                            <span className="live-title">{pageTitle}</span>
+                            <span className="live-online">在线 {online}</span>
                         </div>
+
+                        {/* 暂停遮罩 */}
+                        {streamLive && !blocked && userPaused && (
+                            <button className="lp-big-play" type="button" onClick={togglePlay} aria-label="继续播放" title="继续播放">
+                                <svg viewBox="0 0 24 24" width="34" height="34" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+                            </button>
+                        )}
+
+                        {/* 自研播放控件 */}
+                        {streamLive && !blocked && (
+                            <div className={`lp-ctl ${ctlsVisible ? '' : 'is-hidden'}`} onMouseEnter={() => setCtlsVisible(true)}>
+                                <button className="lp-btn" type="button" onClick={togglePlay}
+                                    aria-label={playing ? '暂停' : '播放'} title={playing ? '暂停 (空格)' : '播放 (空格)'}>
+                                    {playing
+                                        ? <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>
+                                        : <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>}
+                                </button>
+
+                                <div className="lp-vol">
+                                    <button className="lp-btn" type="button" onClick={toggleMute}
+                                        aria-label={muted ? '取消静音' : '静音'} title={muted ? '取消静音 (M)' : '静音 (M)'}>
+                                        {(muted || volume === 0)
+                                            ? <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a9 9 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z" /></svg>
+                                            : <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" /></svg>}
+                                    </button>
+                                    <input className="lp-vol-slider" type="range" min="0" max="1" step="0.05"
+                                        value={muted ? 0 : volume} onChange={onVolumeChange} aria-label="音量" />
+                                </div>
+
+                                <span className="lp-live"><span className="lp-live-dot" />直播中</span>
+                                {liveLatency > 0 && <span className="lp-lat" title="当前画面落后直播现场的时间">延迟 {liveLatency}s</span>}
+                                {liveLatency > 6 && <button className="lp-chip" type="button" onClick={seekLive}>回到最新</button>}
+
+                                <span className="lp-spacer" />
+
+                                <button className={`lp-btn lp-danmaku ${danmakuOn ? 'is-on' : ''}`} type="button"
+                                    onClick={toggleDanmaku} aria-label={danmakuOn ? '关闭弹幕' : '开启弹幕'}
+                                    title={danmakuOn ? '关闭弹幕' : '开启弹幕'}>弹</button>
+                                {pipSupported && (
+                                    <button className={`lp-btn ${pipped ? 'is-on' : ''}`} type="button" onClick={togglePip}
+                                        aria-label="画中画" title="画中画">
+                                        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z" /></svg>
+                                    </button>
+                                )}
+                                <button className="lp-btn" type="button" onClick={toggleFullscreen}
+                                    aria-label={isFullscreen ? '退出全屏' : '全屏'} title={isFullscreen ? '退出全屏 (F)' : '全屏 (F)'}>
+                                    {isFullscreen
+                                        ? <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" /></svg>
+                                        : <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" /></svg>}
+                                </button>
+                            </div>
+                        )}
                     </div>
 
                     {/* 多路视角切换条（赛事模式，≥2 个视角时显示） */}
