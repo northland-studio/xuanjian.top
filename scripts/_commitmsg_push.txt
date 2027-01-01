@@ -1,8 +1,0 @@
-feat(push): 后台查看 WebPush 订阅账号
-
-- 新增 routes/admin-push.js：GET /api/admin/push/subscriptions（admin.users.view，按账号聚合
-  设备数/首次与最近订阅时间/设备主机，支持搜索用户名、昵称、用户 ID，返回 VAPID 启用状态与统计）；
-  DELETE /api/admin/push/subscriptions/:id（admin.users.edit，移除单台设备订阅）
-- server.js 挂载 /api/admin/push（在 /api/admin 之前）
-- 新增后台页签「WebPush 订阅」（成员分组）：统计块 + 搜索 + 账号表 + 展开设备明细
-- usePermissions TAB_PERMISSIONS 增加 push；docs/API.md 补充端点说明
