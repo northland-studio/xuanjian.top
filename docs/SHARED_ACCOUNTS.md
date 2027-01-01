@@ -157,4 +157,5 @@
 
 - 事故赔付只做记录与状态流转，不自动走支付通道；实际打款由管理员线下处理。
 - 验证码邮件解析依赖发件人白名单与正则，若微软改版邮件模板可能需调整 `extractCode()`。
-- 时段网格按服务器本地时区的本地时间字符串存储与比较。
+- 时段网格的时间一律按**北京时间（UTC+8）** 存储、比较与展示：`lib/shared-accounts.js` 的时间工具（`fmtLocal / nowLocalStr / parseLocal / startOfDay / toDateStamp`）用固定偏移换算，与服务器系统时区无关（香港节点为 UTC，页面仍显示北京时间）。可用环境变量 `SHARED_TZ_OFFSET_MINUTES`（默认 `480`）覆盖偏移，数据库里 `start_at / end_at / expires_at / created_at` 等均为北京时间字符串（`YYYY-MM-DD HH:MM:SS`）。
+  - 页面上「今日」按北京时间自然日划分；服务器 UTC 18:00 即北京时间次日 00:00，每日免费时长随之重置。

@@ -29,7 +29,6 @@
  */
 const express = require('express');
 const db = require('../database');
-const { getLocalTimestamp } = require('../database');
 const { authMiddleware, requirePermission } = require('../middleware/auth');
 const perms = require('../lib/permissions');
 const S = require('../lib/shared-accounts');
@@ -89,7 +88,7 @@ router.get('/overview', authMiddleware, requirePermission('shared.access'), asyn
             creditEvents: events,
             incidents: incidents.map(S.normalizeIncident),
             balance: S.round2(Number(me ? me.contribution : 0)),
-            serverTime: getLocalTimestamp()
+            serverTime: S.nowLocalStr()
         });
     } catch (e) { sendErr(res, e); }
 });
@@ -209,7 +208,7 @@ router.get('/admin/overview', authMiddleware, requireSharedAny('shared.manage', 
         await S.sweep();
         const settings = await S.getSettings();
         const accounts = await S.listAccounts({ includeArchived: true, admin: true });
-        const now = getLocalTimestamp();
+        const now = S.nowLocalStr();
         const bookings = await db.all(
             `SELECT b.*, u.nickname AS user_nickname, u.username AS user_username, a.name AS account_name
              FROM shared_bookings b
