@@ -56,7 +56,7 @@
 | `/api/permissions` | `routes/permissions.js` | 18 | （挂载路径未在 server.js 找到，按文件名推测） |
 | `/api/player-tasks` | `routes/player-tasks.js` | 6 | — |
 | `/api/posts` | `routes/posts.js` | 9 | — |
-| `/api/projections` | `routes/projections.js` | 5 | — |
+| `/api/projections` | `routes/projections.js` | 14 | — |
 | `/api/push` | `routes/push.js` | 4 | — |
 | `/api/qqbot/pay` | `routes/qqbot-pay.js` | 10 | — |
 | `/api/qqbot/rag` | `routes/qqbot-rag.js` | 2 | — |
@@ -733,15 +733,24 @@
 
 ## /api/projections
 
-文件：`routes/projections.js`（5 个端点）
+文件：`routes/projections.js`（14 个端点，详见 `docs/PROJECTIONS.md`）
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
-| `GET` | `/api/projections/` | 公开 | 投影列表（公开：标题/标签搜索，含作者信息与下载量） |
-| `POST` | `/api/projections/` | JWT 登录 | 发布投影（需登录） |
-| `DELETE` | `/api/projections/:id` | JWT 登录 | 删除投影（作者或管理员） |
-| `GET` | `/api/projections/:id` | 公开 | 投影详情 |
-| `POST` | `/api/projections/:id/download` | 公开 | 下载计数（公开，返回文件直链） |
+| `GET` | `/api/projections/categories` | 公开 | 投影分类列表 |
+| `GET` | `/api/projections/` | 公开 | 投影列表（标题/标签搜索、分类、排序、分页；含封面、slug、下载量） |
+| `GET` | `/api/projections/admin/stats` | `admin.enter` | 后台统计（总数 / 缺封面 / 已通知） |
+| `POST` | `/api/projections/admin/notify-missing-covers` | `admin.enter` | 通知缺封面投影作者（去重，只发一次） |
+| `GET` | `/api/projections/:ref` | 可选登录 | 投影详情（`ref` 为 id 或 slug；含版本/截图/协作者/`isEditor`） |
+| `POST` | `/api/projections/` | JWT 登录 | 发布投影（封面可选，自动生成 slug 与 v1.0 版本） |
+| `PATCH` | `/api/projections/:ref` | 作者/协作者/管理员 | 修改元数据（标题/说明/标签/分类/封面） |
+| `PUT` | `/api/projections/:ref/screenshots` | 作者/协作者/管理员 | 覆盖设置截图列表（≤12 张） |
+| `POST` | `/api/projections/:ref/versions` | 作者/协作者/管理员 | 上传新版本（版本号 + 更新日志 + 文件） |
+| `DELETE` | `/api/projections/:ref/versions/:vid` | 作者/协作者/管理员 | 删除历史版本 |
+| `POST` | `/api/projections/:ref/collaborators` | 作者/协作者/管理员 | 添加协作者 |
+| `DELETE` | `/api/projections/:ref/collaborators/:userId` | 作者/协作者/管理员 | 移除协作者 |
+| `POST` | `/api/projections/:ref/download/:vid?` | 公开 | 下载计数并返回文件直链 |
+| `DELETE` | `/api/projections/:ref` | 作者或管理员 | 删除投影及其版本、截图、协作者 |
 
 ## /api/push
 

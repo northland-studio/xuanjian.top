@@ -87,6 +87,7 @@ export const TAB_PERMISSIONS = {
   contrib: ['economy.contribution_points.adjust', 'economy.contribution_points.manage'],
   permissions: ['admin.permissions.view', 'admin.permissions.manage'],
   packs: ['packs.review', 'packs.manage', 'packs.upload'],
+  projections: ['admin.enter'],
   submissions: ['packs.upload', 'packs.review', 'packs.manage'],
   live: ['live.manage', 'live.chat.moderate'],
   gis: ['gis.admin'],

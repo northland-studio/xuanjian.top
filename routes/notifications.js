@@ -98,16 +98,16 @@ router.delete('/:id', authMiddleware, async (req, res) => {
 async function createNotification({ userId, type, title, content, postId, commentId, actorId, url }) {
     try {
         const result = await db.run(
-            `INSERT INTO notifications (user_id, type, title, content, post_id, comment_id, actor_id)
-             VALUES (?, ?, ?, ?, ?, ?, ?)`,
-            [userId, type, title, content, postId, commentId, actorId]
+            `INSERT INTO notifications (user_id, type, title, content, post_id, comment_id, actor_id, url)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [userId, type, title, content, postId, commentId, actorId, url || null]
         );
         // WebSocket 实时广播给目标用户
         try {
             const { broadcastToUser } = require('../lib/realtime');
             broadcastToUser(userId, {
                 type: 'notification',
-                data: { id: result.id, type, title, content, postId, commentId, actorId, is_read: 0 }
+                data: { id: result.id, type, title, content, postId, commentId, actorId, url: url || null, is_read: 0 }
             });
         } catch (e) { /* 广播失败不影响主流程 */ }
 

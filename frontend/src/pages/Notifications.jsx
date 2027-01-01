@@ -10,7 +10,7 @@ const TYPE_LABELS = {
   task_reward: '任务奖励', transfer: '转账', favorite: '收藏',
   purchase: '消费', discipline: '处分', player_task: '玩家任务',
   chat: '私聊', chat_mention: '被@提及',
-  title_grant: '头衔发放', system: '系统通知'
+  title_grant: '头衔发放', system: '系统通知', projection_cover: '投影封面'
 };
 
 export default function Notifications() {
@@ -59,6 +59,9 @@ export default function Notifications() {
     } else if (n.type === 'chat_mention') {
       // 被@提及 → 打开与该用户的私聊页（公屏在每页左下角）
       if (n.actor_id) navigate(`/chat/${n.actor_id}`);
+    } else if (n.url) {
+      // 带自定义跳转路径的通知（如投影封面补图提示 → /projections/:slug）
+      navigate(n.url);
     }
   };
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Structure, NbtFile, ThreeStructureRenderer, loadDefaultPackResources } from '@mattzh72/lodestone';
 
 // lodestone 默认材质包（assets.json / atlas.png / block-flags），由 Vite 复制到 public 目录静态托管。
@@ -65,24 +65,48 @@ async function parseInWorker(url) {
   });
 }
 
+// 封面渲染预设机位：等轴 / 俯视 / 正面
+export const SNAPSHOT_PRESETS = {
+  iso: { label: '等轴 45°', yaw: 0.7, pitch: 0.45 },
+  top: { label: '俯视', yaw: 0, pitch: 1.45 },
+  front: { label: '正面', yaw: 0.35, pitch: 0.12 },
+};
+
 /**
  * Litematic 投影文件 3D 预览组件（大规模投影优化版）
  * - Web Worker 后台解析，主线程不阻塞
  * - asyncBuild 分片网格构建 + chunkSize 32 + 分辨率上限
  * - 空闲 30fps / 交互 60fps
  * - 懒加载：进入视口才初始化，离开视口暂停渲染
+ * - 通过 ref 暴露 renderSnapshot(preset, width, height) → Promise<Blob> 供本机 GPU 渲染封面
  * @param {string} url .litematic 文件地址（七牛 CDN）
  * @param {number} height 预览区高度（px），默认 320
+ * @param {(info: {blocks?: number, size: {x: number, y: number, z: number}}) => void} [onInfo] 解析完成回调
  */
-export default function LitematicViewer({ url, height = 320 }) {
+const LitematicViewer = forwardRef(function LitematicViewer({ url, height = 320, onInfo }, ref) {
   const wrapRef = useRef(null);
   const canvasRef = useRef(null);
   const rendererRef = useRef(null);
   const inViewRef = useRef(false);
+  const snapshotRef = useRef(null);
+  const onInfoRef = useRef(onInfo);
+  onInfoRef.current = onInfo;
   const [status, setStatus] = useState('pending'); // pending 未进入视口 | loading 加载中 | ready 渲染中 | error
   const [building, setBuilding] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState(null);
+
+  useImperativeHandle(ref, () => ({
+    /** 用当前显卡把结构渲染成一张图片（PNG Blob）；未就绪时抛错 */
+    async renderSnapshot(preset = 'iso', width = 1280, height = 720) {
+      const fn = snapshotRef.current;
+      if (!fn) throw new Error('3D 预览尚未加载完成');
+      return fn(preset, width, height);
+    },
+    getInfo() {
+      return info;
+    },
+  }), [info]);
 
   useEffect(() => {
     let disposed = false;
@@ -126,6 +150,7 @@ export default function LitematicViewer({ url, height = 320 }) {
         ctl.yaw = 0.7;
         ctl.pitch = 0.4;
         setInfo({ blocks: res.meta ? res.meta.totalBlocks : undefined, size: { x: sx, y: sy, z: sz } });
+        try { onInfoRef.current?.({ blocks: res.meta ? res.meta.totalBlocks : undefined, size: { x: sx, y: sy, z: sz } }); } catch (e) { /* 回调异常不影响预览 */ }
 
         // 大规模优化：关闭抗锯齿、启用分片网格构建、放大 chunk 减少 draw call；
         // drawDistance 随结构尺寸增大，避免大结构被视距剔除
@@ -134,6 +159,7 @@ export default function LitematicViewer({ url, height = 320 }) {
           asyncBuild: true,
           chunkSize: 32,
           drawDistance: Math.max(256, maxDim * 2.6),
+          preserveDrawingBuffer: true,
         });
         rendererRef.current = renderer;
         setStatus('ready');
@@ -149,6 +175,29 @@ export default function LitematicViewer({ url, height = 320 }) {
           applyCamera();
         };
         resize();
+
+        // 本机 GPU 渲染快照：切换机位 → 以目标尺寸重绘 → toBlob → 恢复原视口
+        snapshotRef.current = async (preset, sw, sh) => {
+          if (!renderer || disposed) throw new Error('3D 预览已销毁');
+          await renderer.whenReady();
+          const p = SNAPSHOT_PRESETS[preset] || SNAPSHOT_PRESETS.iso;
+          const w = Math.max(16, Math.round(sw || 1280));
+          const h = Math.max(16, Math.round(sh || 720));
+          renderer.setViewport(0, 0, w, h, 1);
+          const t = ctl.target;
+          const px = t[0] + ctl.dist * Math.cos(p.pitch) * Math.sin(p.yaw);
+          const py = t[1] + ctl.dist * Math.sin(p.pitch);
+          const pz = t[2] + ctl.dist * Math.cos(p.pitch) * Math.cos(p.yaw);
+          renderer.setCamera({ position: [px, py, pz], target: t, up: [0, 1, 0] });
+          renderer.drawStructure();
+          const blob = await new Promise((resolve) => {
+            try { canvas.toBlob((b) => resolve(b), 'image/png'); } catch (e) { resolve(null); }
+          });
+          // 恢复交互视口
+          try { resize(); renderer.drawStructure(); } catch (e) { /* ignore */ }
+          if (!blob) throw new Error('浏览器未返回渲染图像');
+          return blob;
+        };
 
         let ro = null;
         if (typeof ResizeObserver !== 'undefined') {
@@ -217,6 +266,7 @@ export default function LitematicViewer({ url, height = 320 }) {
 
         return () => {
           dragging = false;
+          snapshotRef.current = null;
           canvas.removeEventListener('pointerdown', onPointerDown);
           canvas.removeEventListener('pointermove', onPointerMove);
           canvas.removeEventListener('pointerup', onPointerUp);
@@ -308,4 +358,6 @@ export default function LitematicViewer({ url, height = 320 }) {
       )}
     </div>
   );
-}
+});
+
+export default LitematicViewer;

@@ -18,6 +18,7 @@ import LiveAdminPanel from '../components/LiveAdminPanel';
 import GisAdminPanel from '../components/GisAdminPanel';
 import ContributionAdjustPanel from '../components/ContributionAdjustPanel';
 import PushAdminPanel from '../components/PushAdminPanel';
+import ProjectionAdminPanel from '../components/ProjectionAdminPanel';
 import { formatDate } from '../utils';
 import PermissionCenter from '../components/permissions/PermissionCenter';
 import UserPermissionTrace from '../components/permissions/UserPermissionTrace';
@@ -53,6 +54,7 @@ const TABS = [
   { key: 'stickers', label: '公共表情包' },
   { key: 'mod', label: '模组管理' },
   { key: 'packs', label: '整合包管理' },
+  { key: 'projections', label: '投影管理' },
   { key: 'submissions', label: '投稿管理' },
   { key: 'live', label: '直播间管理' },
   { key: 'gis', label: 'GIS 管理' },
@@ -64,7 +66,7 @@ const TABS = [
 const TAB_GROUPS = [
   { group: '概览', keys: ['dashboard'] },
   { group: '成员', keys: ['users', 'push', 'discipline', 'generations', 'grant', 'team', 'permissions'] },
-  { group: '内容', keys: ['posts', 'wiki', 'announcements', 'banners', 'packs', 'submissions', 'live'] },
+  { group: '内容', keys: ['posts', 'wiki', 'announcements', 'banners', 'packs', 'projections', 'submissions', 'live'] },
   { group: '地图', keys: ['gis'] },
   { group: '经济', keys: ['market', 'shop', 'logs', 'contrib', 'claims', 'tasks', 'verify', 'donation', 'conv', 'express', 'oauth'] },
   { group: '接入', keys: ['paygate', 'paylink', 'pay', 'mod'] },
@@ -230,6 +232,7 @@ export default function Admin() {
           {tab === 'stickers' && <StickerManager showToast={showToast} />}
           {tab === 'mod' && <ModServerManager showToast={showToast} />}
           {tab === 'packs' && <PackAdminPanel />}
+          {tab === 'projections' && <ProjectionAdminPanel showToast={showToast} />}
           {tab === 'submissions' && <SubmissionsAdminPanel />}
           {tab === 'live' && <LiveAdminPanel showToast={showToast} />}
           {tab === 'gis' && <GisAdminPanel showToast={showToast} />}

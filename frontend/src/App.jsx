@@ -32,6 +32,7 @@ const Live = lazy(() => import('./pages/Live'));
 const Donation = lazy(() => import('./pages/Donation'));
 const Mods = lazy(() => import('./pages/Mods'));
 const Projections = lazy(() => import('./pages/Projections'));
+const ProjectionDetail = lazy(() => import('./pages/ProjectionDetail'));
 const Packs = lazy(() => import('./pages/Packs'));
 const PackDetail = lazy(() => import('./pages/PackDetail'));
 const Submissions = lazy(() => import('./pages/Submissions'));
@@ -123,6 +124,7 @@ function MainSite() {
         <Route path="/chat" element={<ChatPage />} />
         <Route path="/chat/:userId" element={<ChatPage />} />
         <Route path="/projections" element={<Projections />} />
+        <Route path="/projections/:slug" element={<ProjectionDetail />} />
         {/* 整合包仓库：列表 / 详情（版本、下载、审核状态） */}
         <Route path="/packs" element={<Packs />} />
         <Route path="/packs/:slug" element={<PackDetail />} />
