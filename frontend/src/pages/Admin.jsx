@@ -17,6 +17,7 @@ import SubmissionsAdminPanel from '../components/SubmissionsAdminPanel';
 import LiveAdminPanel from '../components/LiveAdminPanel';
 import GisAdminPanel from '../components/GisAdminPanel';
 import ContributionAdjustPanel from '../components/ContributionAdjustPanel';
+import PushAdminPanel from '../components/PushAdminPanel';
 import { formatDate } from '../utils';
 import PermissionCenter from '../components/permissions/PermissionCenter';
 import UserPermissionTrace from '../components/permissions/UserPermissionTrace';
@@ -26,6 +27,7 @@ const TABS = [
   { key: 'dashboard', label: '数据看板' },
   { key: 'banners', label: '轮播图管理' },
   { key: 'users', label: '用户管理' },
+  { key: 'push', label: 'WebPush 订阅' },
   { key: 'posts', label: '内容管理' },
   { key: 'wiki', label: 'Wiki 管理' },
   { key: 'announcements', label: '公告管理' },
@@ -61,7 +63,7 @@ const TABS = [
 /** 侧边栏分组：把 18 个页面按职能归类，避免一排按钮挤成一团 */
 const TAB_GROUPS = [
   { group: '概览', keys: ['dashboard'] },
-  { group: '成员', keys: ['users', 'discipline', 'generations', 'grant', 'team', 'permissions'] },
+  { group: '成员', keys: ['users', 'push', 'discipline', 'generations', 'grant', 'team', 'permissions'] },
   { group: '内容', keys: ['posts', 'wiki', 'announcements', 'banners', 'packs', 'submissions', 'live'] },
   { group: '地图', keys: ['gis'] },
   { group: '经济', keys: ['market', 'shop', 'logs', 'contrib', 'claims', 'tasks', 'verify', 'donation', 'conv', 'express', 'oauth'] },
@@ -203,6 +205,7 @@ export default function Admin() {
           {tab === 'dashboard' && <Dashboard showToast={showToast} />}
           {tab === 'banners' && <BannerManager showToast={showToast} />}
           {tab === 'users' && <UserManager showToast={showToast} isSuper={isSuperAdmin(user)} />}
+          {tab === 'push' && <PushAdminPanel showToast={showToast} />}
           {tab === 'posts' && <PostManager showToast={showToast} />}
           {tab === 'wiki' && <WikiAdminPanel />}
           {tab === 'announcements' && <AnnouncementManager showToast={showToast} />}

@@ -180,6 +180,7 @@ app.use('/api', require('./lib/permissions').economyGate);
 app.use('/api/permissions', require('./routes/permissions'));
 app.use('/api/auth', authRoutes);
 app.use('/api/posts', postRoutes);
+app.use('/api/admin/push', require('./routes/admin-push'));
 app.use('/api/admin', adminRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/announcements', announcementRoutes);

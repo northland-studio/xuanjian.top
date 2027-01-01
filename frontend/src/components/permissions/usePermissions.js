@@ -79,6 +79,7 @@ export const TAB_PERMISSIONS = {
   dashboard: ['admin.dashboard.view', 'admin.statistics.view'],
   banners: ['admin.theme.manage'],
   users: ['admin.users.view'],
+  push: ['admin.users.view'],
   posts: ['admin.posts.moderate'],
   wiki: ['wiki.access'],
   announcements: ['announcement.create', 'announcement.edit', 'announcement.publish', 'announcement.delete'],

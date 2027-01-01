@@ -753,6 +753,13 @@
 | `POST` | `/api/push/unsubscribe` | JWT 登录 | 取消订阅 |
 | `GET` | `/api/push/vapid-public-key` | 公开 | VAPID 公钥 |
 
+文件：`routes/admin-push.js`（后台查看 WebPush 订阅）
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| `GET` | `/api/admin/push/subscriptions?search=&limit=&offset=` | `admin.users.view` | 按账号聚合的订阅列表（设备数、首次/最近订阅时间、设备主机与时间）；返回 `enabled`（VAPID 是否配置）与 `total`/`matched` 统计 |
+| `DELETE` | `/api/admin/push/subscriptions/:id` | `admin.users.edit` | 移除某台设备的订阅记录 |
+
 ## /api/qqbot/pay
 
 文件：`routes/qqbot-pay.js`（10 个端点）
