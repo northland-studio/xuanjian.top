@@ -63,6 +63,7 @@
 | `/api/qqbot` | `routes/qqbot.js` | 7 | — |
 | `/api/rag` | `routes/rag.js` | 1 | — |
 | `/api/rankings` | `routes/rankings.js` | 6 | — |
+| `/api/shared` | `routes/shared.js` | 25 | 公会共享号预约 / 取码 / 事故（见 SHARED_ACCOUNTS.md） |
 | `/api/shop` | `routes/shop.js` | 13 | — |
 | `/api/skins` | `routes/skins.js` | 4 | — |
 | `/api/stock` | `routes/stock.js` | 14 | （未挂载） |
@@ -830,6 +831,47 @@
 | `GET` | `/api/rankings/posts-likes` | 公开 | — |
 | `GET` | `/api/rankings/posts-views` | 公开 | — |
 | `GET` | `/api/rankings/stock` | 公开 | — |
+
+## /api/shared
+
+文件：`routes/shared.js`（25 个端点），业务逻辑 `lib/shared-accounts.js`，数据表见 `migrations/145_shared_accounts.js`，完整说明见 [SHARED_ACCOUNTS.md](./SHARED_ACCOUNTS.md)。
+
+全部端点要求 JWT 登录。
+
+### 用户端（权限 `shared.access`）
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| `GET` | `/api/shared/overview` | `shared.access` | 总览：设置、可用共享号、我的预约、协议状态、冻结、配额、候补、信用、事故、余额、服务器时间 |
+| `GET` | `/api/shared/agreement` | `shared.access` | 当前协议版本与正文、是否已签 |
+| `POST` | `/api/shared/agreement/sign` | `shared.access` | 签署当前版本协议 |
+| `GET` | `/api/shared/calendar` | `shared.access` | 共享号时段网格（`accountId`、`days` ≤ 7、`from`） |
+| `POST` | `/api/shared/bookings` | `shared.access` | 预约 `{accountId,startAt,slotCount}`（需已签协议、未冻结、配额内） |
+| `POST` | `/api/shared/bookings/:id/cancel` | `shared.access` | 取消预约（开始前不足免费时限按爽约） |
+| `POST` | `/api/shared/bookings/:id/checkin` | `shared.access` | 签到开始使用（开始前 `early_checkin_minutes` 内） |
+| `POST` | `/api/shared/bookings/:id/end` | `shared.access` | 结束使用并释放剩余时段给候补 |
+| `POST` | `/api/shared/bookings/:id/code` | `shared.access` | 经 IMAP 读取最新微软登录验证码（仅 active 预约，限频） |
+| `GET` | `/api/shared/my/code-requests` | `shared.access` | 我的取码审计记录 |
+| `POST` | `/api/shared/waitlist` | `shared.access` | 加入候补 `{accountId,startAt,slotCount}` |
+| `POST` | `/api/shared/waitlist/:id/claim` | `shared.access` | 确认候补（offer 有效期内） |
+| `DELETE` | `/api/shared/waitlist/:id` | `shared.access` | 取消候补 |
+| `POST` | `/api/shared/incidents` | `shared.access` | 提交事故申报 |
+
+### 管理端
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| `GET` | `/api/shared/admin/overview` | `shared.manage` / `shared.review` | 先执行超时扫描，再返回设置、账号台账、统计、预约、候补、信用、事故、取码、协议；另含 `agreementPreviewText`（按当前设置替换占位符的生效协议正文）与 `agreementDefaultText`（内置默认正文） |
+| `POST` | `/api/shared/admin/accounts` | `shared.manage` | 新建共享号（IMAP 密码 AES-256-GCM 加密存储） |
+| `PUT` | `/api/shared/admin/accounts/:id` | `shared.manage` | 修改共享号（`imapPass` 留空不改密码） |
+| `DELETE` | `/api/shared/admin/accounts/:id` | `shared.manage` | 归档共享号（有进行中预约返回 409） |
+| `POST` | `/api/shared/admin/accounts/:id/test` | `shared.manage` | 测试 IMAP 连接（失败 502） |
+| `PUT` | `/api/shared/admin/settings` | `shared.manage` | 更新系统设置（写审计 `shared_settings_update`）；含协议编辑字段 `agreement_version`（≤40 字，空回退 `v1`）与 `agreement_text`（≤30000 字，空 = 内置默认正文；正文支持占位符 `${cancel_free}` `${grace}` `${version}`） |
+| `POST` | `/api/shared/admin/bookings/:id/action` | `shared.manage` | 强制操作预约 `{action:'cancel'|'done'|'missed'}` |
+| `PUT` | `/api/shared/admin/credit-events/:id/reverse` | `shared.review` | 撤销爽约处罚（退回贡献点 / 解除冻结） |
+| `PUT` | `/api/shared/admin/incidents/:id` | `shared.review` | 处理事故申报（受理 / 赔付 / 驳回） |
+| `POST` | `/api/shared/admin/sweep` | `shared.manage` | 手动执行一次超时扫描 |
+| `GET` | `/api/shared/admin/bookings/:id/code-requests` | `shared.manage` / `shared.review` | 指定预约的取码审计 |
 
 ## /api/shop
 

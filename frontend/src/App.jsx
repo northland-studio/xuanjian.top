@@ -47,6 +47,7 @@ const PayChargeNew = lazy(() => import('./pages/PayChargeNew'));
 const PayRecords = lazy(() => import('./pages/PayRecords'));
 const PayAdmin = lazy(() => import('./pages/PayAdmin'));
 const ChatPage = lazy(() => import('./pages/ChatPage'));
+const SharedAccounts = lazy(() => import('./pages/SharedAccounts'));
 import Wiki from './pages/Wiki';
 import WikiPage from './pages/WikiPage';
 import WikiCategory from './pages/WikiCategory';
@@ -125,6 +126,8 @@ function MainSite() {
         <Route path="/chat/:userId" element={<ChatPage />} />
         <Route path="/projections" element={<Projections />} />
         <Route path="/projections/:slug" element={<ProjectionDetail />} />
+        {/* 公会共享号预约（时段预约 / 取码 / 协议 / 事故申报） */}
+        <Route path="/shared-accounts" element={<SharedAccounts />} />
         {/* 整合包仓库：列表 / 详情（版本、下载、审核状态） */}
         <Route path="/packs" element={<Packs />} />
         <Route path="/packs/:slug" element={<PackDetail />} />

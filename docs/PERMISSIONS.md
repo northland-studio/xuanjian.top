@@ -12,14 +12,14 @@
 
 | 角色 key | 名称 | 权限 | 说明 |
 |---|---|---|---|
-| `guild_member` | 公会成员 | 8 项：`member.access`、`economy.contribution_points.access/earn/spend/transfer`、`gis.access`、`gis.submit`、`packs.upload` | 参与贡献点经济与 GIS/资源包投稿 |
-| `external` | 外会 | 3 项：`gis.access`、`gis.submit`、`packs.upload` | 非公会成员，可浏览/投稿 GIS 与资源包，无贡献点业务 |
-| `admin` | 管理员 | 28 项：原 Level 1 基础权限快照 + `member.access` + `admin.enter` | 管理后台入口与各模块管理权限 |
-| `super_admin` | 超级管理员 | 52 项：全部 ACTIVE 权限 + `admin.super` | 可管理权限中心、删除类核心权限与角色配置 |
+| `guild_member` | 公会成员 | 9 项：`member.access`、`economy.contribution_points.access/earn/spend/transfer`、`gis.access`、`gis.submit`、`packs.upload`、`shared.access` | 参与贡献点经济、GIS/资源包投稿与共享号预约 |
+| `external` | 外会 | 3 项：`gis.access`、`gis.submit`、`packs.upload` | 非公会成员，可浏览/投稿 GIS 与资源包，无贡献点业务，**不含任何 `shared.*` 节点**（共享号不对外会开放） |
+| `admin` | 管理员 | 31 项：原 Level 1 基础权限快照 + `member.access` + `admin.enter` + `shared.access/manage/review` | 管理后台入口与各模块管理权限（含共享号管理） |
+| `super_admin` | 超级管理员 | 55 项：全部 ACTIVE 权限 + `admin.super` | 可管理权限中心、删除类核心权限与角色配置 |
 
 - **自定义角色仍可创建**（权限中心 → 角色 → 新建），作用域分为全局 / 模块；自定义角色与系统角色同等地参与计算，成员同样受「单角色」约束。
 - **`users.level` 降级为派生兼容字段**：`super_admin → 2`、`admin → 1`、其他 → `0`、系统账号（Level < 0）保持 `-1`。角色变更时由 `syncUserLevel()` 同步；**不再用于任何授权判定**，仅用于旧接口/展示兼容。
-- **权限节点**：名称 `模块.资源.操作`，全部由 `lib/permissions/registry.js` 注册，管理员不可自创权限名；共 52 项 ACTIVE。
+- **权限节点**：名称 `模块.资源.操作`，全部由 `lib/permissions/registry.js` 注册，管理员不可自创权限名；共 55 项 ACTIVE（迁移 145 新增 `shared` 模块 3 项）。
 - **实时计算**：JWT 只做身份；每次受保护请求实时查库解析，角色/权限/状态/冻结变更下一次请求立即生效。
 - **账号冻结**：`users.is_frozen` 语义保留；封禁后全部权限立即失效（403 `ACCOUNT_FROZEN`），不删除角色关系，解封自动恢复。
 
@@ -31,7 +31,7 @@
 - 消费点：`routes/oauth.js`（`/verify`、`/userinfo` 返回 `permissions` 数组；`/member` 返回 `{ ok, permission:'member.access', granted, reason }`）、`routes/launcher-api.js`（profile 返回 `member: { permission:'member.access', granted, reason }`）、`routes/cdn.js`（`requireMember` 403 附 `permission` 与 `reason`）。
 - 公会成员角色默认授予 `member.access`；取消成员资格 = 改角色为 `external` 或清空角色。
 
-## 2. 权限节点（52 项 ACTIVE）
+## 2. 权限节点（55 项 ACTIVE）
 
 | 模块 | 节点 |
 |---|---|
@@ -45,6 +45,7 @@
 | 公会集市 `market` | `market.access`、`market.product.review`、`market.shop.manage`、`market.order.manage`、`market.dispute.manage`、`market.finance.manage` |
 | 资源包 `packs` | `packs.upload`、`packs.publish_direct`、`packs.review`、`packs.manage` |
 | 直播 `live` | `live.manage`、`live.chat.moderate`、`live.broadcast` |
+| 公会共享号 `shared` | `shared.access`（成员使用：预约/签到/取码/候补/事故申报）、`shared.manage`（共享号台账、系统设置、预约强制操作）、`shared.review`（撤销爽约处罚、处理事故赔付） |
 
 - 受保护节点（`protected`，仅持有 `admin.super` 的账号可授予）：`admin.super`、`admin.users.role`、`admin.permissions.manage`、`wiki.page.delete`、`wiki.category.delete`、`economy.contribution_points.manage`、`economy.contribution_points.adjust`。
 - 每个节点的 `description` 由 `schema.js` 的 `annotate()` 自动补充：权限节点 / 模块 / 资源 / 操作 / 默认归属 / 后端鉴权点 / 受保护说明 / 状态，权限中心「权限节点」页可直接搜索这些文字。

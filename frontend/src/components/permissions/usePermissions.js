@@ -64,11 +64,20 @@ export const ECONOMY_NAV_PATHS = [
   '/checkin'
 ];
 
-/** 是否隐藏某导航项（只对已登录且无经济资格的用户隐藏贡献点经济入口） */
+/** 需要特定权限节点的导航入口（任一命中即显示；外会角色无 shared.access） */
+export const NAV_PERMISSIONS = {
+  '/shared-accounts': ['shared.access']
+};
+
+/** 是否隐藏某导航项（只对已登录用户做体验层隐藏：经济资格 / 权限节点） */
 export function shouldHideNavItem(user, to) {
   if (!user) return false;
-  if (isEconomyMember(user)) return false;
-  return ECONOMY_NAV_PATHS.some(p => to === p || to.startsWith(`${p}/`));
+  if (!isEconomyMember(user) && ECONOMY_NAV_PATHS.some(p => to === p || to.startsWith(`${p}/`))) return true;
+  const keys = NAV_PERMISSIONS[to];
+  if (keys && Array.isArray(user.permissions)) {
+    return !keys.some(k => user.permissions.includes(k));
+  }
+  return false;
 }
 
 /**
@@ -88,6 +97,7 @@ export const TAB_PERMISSIONS = {
   permissions: ['admin.permissions.view', 'admin.permissions.manage'],
   packs: ['packs.review', 'packs.manage', 'packs.upload'],
   projections: ['admin.enter'],
+  shared: ['shared.manage', 'shared.review'],
   submissions: ['packs.upload', 'packs.review', 'packs.manage'],
   live: ['live.manage', 'live.chat.moderate'],
   gis: ['gis.admin'],

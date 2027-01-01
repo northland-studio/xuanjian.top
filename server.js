@@ -244,6 +244,10 @@ app.use('/api/gis', gisRoutes);
 const liveRoutes = require('./routes/live');
 app.use('/api/live', liveRoutes);
 
+// 公会共享号预约系统（/api/shared）：时段预约、验证码代收、候补、信用与事故
+const sharedRoutes = require('./routes/shared');
+app.use('/api/shared', sharedRoutes);
+
 // 投稿中心（Northland Pressroom 素材来源；与 wiki_submissions 独立，不进 RAG 索引）
 const submissionRoutes = require('./routes/submissions');
 app.use('/api/submissions', submissionRoutes);
@@ -299,6 +303,9 @@ initRealtime(server);
 
 // 直播间弹幕/聊天室 WebSocket（/api/live/ws）
 require('./lib/live').initLiveWs(server);
+
+// 共享号预约自动判定（超时未签到→爽约、超时使用→结束、候补 offer 过期顺位）
+try { require('./lib/shared-accounts').startScheduler(60000); } catch (e) { console.warn('shared scheduler start failed', e.message); }
 
 // 玄剑 GIS 异步任务（地形重计算/快照）轮询启动；失败不影响站点启动
 require('./lib/gis').startJobs();

@@ -140,6 +140,7 @@ export default function Layout({ children }) {
     {
       key: 'tools', label: '工具', items: [
         { to: '/gis', label: '玄剑 GIS 地图' },
+        { to: '/shared-accounts', label: '共享号预约' },
         { to: '/live', label: '直播间' },
         { to: '/mods', label: '游戏模组' },
         { to: '/packs', label: '整合包仓库' },
