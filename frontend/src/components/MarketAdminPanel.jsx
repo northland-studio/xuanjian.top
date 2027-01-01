@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { hasPermission } from './permissions/usePermissions';
 import { Link } from 'react-router-dom';
 import { api, uploadImage } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -134,7 +135,7 @@ export default function MarketAdminPanel() {
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState(null); // { type, payload }
 
-  const isAdmin = user && Number(user.level) >= 1;
+  const isAdmin = !!user && hasPermission(user, 'admin.enter');
 
   /* ---------- 加载 ---------- */
   const loadStores = useCallback(async (status = storeStatus, keyword = storeKw) => {

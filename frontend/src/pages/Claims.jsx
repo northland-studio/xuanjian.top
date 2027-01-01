@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { hasPermission } from '../components/permissions/usePermissions';
 import { useNavigate, Link } from 'react-router-dom';
 import { api, uploadImages } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -95,7 +96,7 @@ export default function Claims() {
     }
   };
 
-  const isAdmin = user?.level >= 1;
+  const isAdmin = hasPermission(user, 'admin.enter');
 
   return (
     <div className="fade-in-up">

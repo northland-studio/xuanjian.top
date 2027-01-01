@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { hasPermission } from './permissions/usePermissions';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -61,7 +62,7 @@ export default function WikiAdminPanel() {
   const [catForm, setCatForm] = useState({ name: '', parent_id: '', slug: '', description: '', sort_order: 0, icon: '' });
   const [editingCat, setEditingCat] = useState(null);
 
-  const isSuper = !!user && user.level >= 2;
+  const isSuper = !!user && hasPermission(user, 'admin.super');
 
   const flatten = (nodes, depth = 0, out = []) => {
     for (const n of nodes) {

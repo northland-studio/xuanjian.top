@@ -5,7 +5,7 @@ import { useTheme } from '../context/ThemeContext';
 import { api, wsUrlWithToken } from '../api';
 import { AdminIcon } from './Icons';
 import RagWidget from './RagWidget';
-import { shouldHideNavItem } from './permissions/usePermissions';
+import { shouldHideNavItem, isAdmin } from './permissions/usePermissions';
 import { QQ_GROUP_URL } from '../config/social';
 import SkinWidget from './SkinWidget';
 import ChatBox from './ChatBox';
@@ -294,7 +294,7 @@ export default function Layout({ children }) {
                         </svg>
                         账户设置
                       </Link>
-                      {(user.level >= 1 || user.is_permission_admin === true) && (
+                      {(isAdmin(user) || user.is_permission_admin === true) && (
                         <Link to="/admin" className="user-menu-item" onClick={() => setUserMenuOpen(false)}>
                           <AdminIcon size={16} />
                           管理后台

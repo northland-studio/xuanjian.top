@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { hasPermission } from '../components/permissions/usePermissions';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -13,7 +14,7 @@ import { formatDate, TYPE_META, parseTags, requireLogin, normalizeRichContent } 
 function CommentItem({ comment, depth, onReply, onDelete, me }) {
   const [showReply, setShowReply] = useState(false);
   const [replyContent, setReplyContent] = useState('');
-  const canDelete = me && (me.id === comment.author_id || me.level >= 1);
+  const canDelete = me && (me.id === comment.author_id || hasPermission(me, 'admin.enter'));
 
   const submitReply = async () => {
     if (!replyContent.trim()) return;
@@ -167,7 +168,7 @@ export default function PostDetail() {
 
   const tags = parseTags(post.tags);
   const typeMeta = TYPE_META[post.type] || TYPE_META.forum;
-  const canDelete = user && (user.id === post.author_id || user.level >= 1);
+  const canDelete = user && (user.id === post.author_id || hasPermission(user, 'admin.enter'));
 
   const handleLike = async () => {
     if (!requireLogin(navigate, '请先登录后再点赞')) return;

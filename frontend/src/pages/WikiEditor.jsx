@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { hasPermission } from '../components/permissions/usePermissions';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, uploadImage } from '../api';
@@ -49,8 +50,8 @@ export default function WikiEditor() {
   const [meta, setMeta] = useState(null);   // 已有页面的元信息（id/slug/status/updated_at）
   const coverRef = useMemo(() => ({ current: null }), []);
 
-  const isAdmin = !!user && user.level >= 1;
-  const isSuper = !!user && user.level >= 2;
+  const isAdmin = !!user && hasPermission(user, 'admin.enter');
+  const isSuper = !!user && hasPermission(user, 'admin.super');
 
   useEffect(() => {
     api.get('/api/wiki/categories?all=1')

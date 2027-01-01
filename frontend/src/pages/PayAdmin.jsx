@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { hasPermission } from '../components/permissions/usePermissions';
 import { useAuth } from '../context/AuthContext';
 import { AlertIcon } from '../components/ChatIcons';
 import PayAdminPanel from '../components/PayAdminPanel';
@@ -10,7 +11,7 @@ import PayAdminPanel from '../components/PayAdminPanel';
 export default function PayAdmin() {
   const { user } = useAuth();
 
-  if (!user || user.level < 1) {
+  if (!user || !hasPermission(user, 'admin.enter')) {
     return (
       <div className="fade-in-up">
         <div className="card" style={{ padding: 26, maxWidth: 480, margin: '40px auto', textAlign: 'center' }}>

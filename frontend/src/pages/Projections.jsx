@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { hasPermission } from '../components/permissions/usePermissions';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, uploadProjection } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -227,7 +228,7 @@ export default function Projections() {
                 <div className="flex" style={{ gap: 8 }}>
                   <button className="btn btn-primary btn-sm" style={{ flex: 1 }} onClick={() => setPreview(p)}>3D 预览</button>
                   <button className="btn btn-secondary btn-sm" style={{ flex: 1 }} onClick={() => download(p)}>下载</button>
-                  {(user && (user.id === p.author_id || user.level >= 1)) && (
+                  {(user && (user.id === p.author_id || hasPermission(user, 'admin.enter'))) && (
                     <button className="btn btn-secondary btn-sm" style={{ color: 'var(--danger)' }} onClick={() => remove(p)}>删除</button>
                   )}
                 </div>

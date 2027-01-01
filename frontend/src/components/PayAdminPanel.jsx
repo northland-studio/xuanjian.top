@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { hasPermission } from './permissions/usePermissions';
 import { Link } from 'react-router-dom';
 import { api, getToken } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -108,7 +109,7 @@ export default function PayAdminPanel() {
 
   useEffect(() => {
     if (!user) return;
-    if (user.level < 1) return;
+    if (!hasPermission(user, 'admin.enter')) return;
     if (tab === 'approvals') loadApprovals();
     else if (tab === 'summary') loadSummary();
     else if (tab === 'records') loadRecords(0);

@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { hasPermission } from '../components/permissions/usePermissions';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -159,7 +160,7 @@ export default function Profile() {
                     {u.title_name}
                   </span>
                 )}
-                {u.level >= 1 && <span className="badge badge-warning">管理员</span>}
+                {hasPermission(u, 'admin.enter') && <span className="badge badge-warning">管理员</span>}
                 {generation && (
                   <span className="badge" style={{ background: `${generation.color || 'var(--primary)'}22`, color: generation.color || 'var(--primary)', border: `1px solid ${generation.color || 'var(--primary)'}44` }}>
                     {generation.name}代
@@ -172,7 +173,7 @@ export default function Profile() {
               {/* 操作按钮并入昵称下方，右侧留空给皮肤模型浮层（避免被 canvas 遮挡） */}
               {isSelf ? (
                 <div className="flex" style={{ gap: 8, marginTop: 8 }}>
-                  {u.level >= 1 && (
+                  {hasPermission(u, 'admin.enter') && (
                     <Link to="/admin" className="btn btn-primary btn-sm">管理后台</Link>
                   )}
                   <Link to="/settings" className="btn btn-secondary btn-sm">编辑资料</Link>

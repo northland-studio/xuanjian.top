@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { hasPermission } from '../components/permissions/usePermissions';
 import { api, getToken } from '../api';
 import { useServerData } from '../context/ServerDataContext';
 import { useToast } from '../components/UI';
@@ -38,7 +39,7 @@ export default function Donation() {
   const [loading, setLoading] = useState(!seeded);
   const [exporting, setExporting] = useState(false);
 
-  const isAdmin = (user?.level || 0) >= 1;
+  const isAdmin = hasPermission(user, 'admin.enter');
 
   const loadSummary = useCallback(() => {
     api.get('/api/donation/summary')

@@ -12,6 +12,7 @@ const express = require('express');
 const logger = require('../lib/logger');
 const db = require('../database');
 const oauth = require('../lib/oauth');
+const { isMember: checkMember, memberReason } = require('../lib/member');
 const cdn = require('../lib/cdn');
 
 const router = express.Router();
@@ -51,19 +52,22 @@ async function requireMember(req, res, next) {
         );
         if (!user) return res.status(401).json({ ok: false, error: 'user_not_found' });
 
-        const isMember = !user.is_frozen && Number(user.level) >= 0 && Boolean(user.game_id && String(user.game_id).trim());
-        if (!isMember) {
+        // 公会成员资格 = 权限节点 member.access（由所属角色授予）
+        const isMemberUser = await checkMember(user);
+        if (!isMemberUser) {
+            const reason = await memberReason(user);
             try {
                 await oauth.audit('cdn_denied', {
                     clientId: decoded.client_id, userId: user.id, ip: clientIp(req), ua: req.headers['user-agent'] || '',
-                    detail: user.is_frozen ? 'frozen' : (!user.game_id ? 'no_game_id' : 'not_member')
+                    detail: reason
                 });
             } catch {}
             return res.status(403).json({
                 ok: false,
                 error: 'not_member',
-                reason: user.is_frozen ? 'frozen' : (!user.game_id ? 'no_game_id' : 'not_member'),
-                hint: user.is_frozen ? '账号已被冻结，请联系管理员' : '请先在官网绑定游戏 ID 后再访问 CDN 资源'
+                permission: 'member.access',
+                reason,
+                hint: user.is_frozen ? '账号已被冻结，请联系管理员' : '当前账号没有公会成员资格（member.access），请确认所属角色'
             });
         }
 

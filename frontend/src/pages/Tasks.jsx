@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { hasPermission } from '../components/permissions/usePermissions';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -104,7 +105,7 @@ export default function Tasks() {
                 <p className="text-secondary" style={{ fontSize: 13, marginBottom: 10, flex: 1, minHeight: 40 }}>{t.description || '暂无说明'}</p>
                 <div className="flex" style={{ alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
                   <span className="badge badge-warning" style={{ fontSize: 13 }}>奖励 {fmtPoints(t.reward)} 贡献点</span>
-                  {user?.level >= 1 && t.code && (
+                  {hasPermission(user, 'admin.enter') && t.code && (
                     <code style={{ background: 'var(--input-bg)', padding: '2px 6px', borderRadius: 6, fontSize: 12, color: 'var(--primary)' }}>{t.code}</code>
                   )}
                 </div>

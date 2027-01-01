@@ -42,6 +42,70 @@ function geometryCenter(geometry) {
     return { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2, bbox: { minX, minZ, maxX, maxZ } };
 }
 
+/* ---------------- 绘制几何校验（提交前拦截明显错误） ---------------- */
+const GIS_MAX_COORD = 30000000;
+
+function orient2d(a, b, c) {
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+}
+
+function segCross(a, b, c, d) {
+    const o1 = orient2d(a, b, c);
+    const o2 = orient2d(a, b, d);
+    const o3 = orient2d(c, d, a);
+    const o4 = orient2d(c, d, b);
+    return (o1 * o2 < 0) && (o3 * o4 < 0);
+}
+
+function ringSelfIntersects(ring) {
+    const n = ring.length;
+    for (let i = 0; i < n; i++) {
+        const a = ring[i];
+        const b = ring[(i + 1) % n];
+        for (let j = i + 1; j < n; j++) {
+            if (j === i || (j + 1) % n === i || j === (i + 1) % n) continue;
+            const c = ring[j];
+            const d = ring[(j + 1) % n];
+            if (segCross(a, b, c, d)) return true;
+        }
+    }
+    return false;
+}
+
+function validateDraftGeometry(type, geometry) {
+    if (!geometry || !geometry.coordinates) return '几何数据缺失';
+    let pts;
+    if (type === 'road') pts = geometry.coordinates;
+    else if (type === 'district') pts = geometry.coordinates[0];
+    else return null;
+    if (!Array.isArray(pts) || !pts.length) return '几何为空';
+    for (const p of pts) {
+        const x = p[0];
+        const z = p[1];
+        if (!Number.isFinite(x) || !Number.isFinite(z)) return '坐标数据异常';
+        if (Math.abs(x) > GIS_MAX_COORD || Math.abs(z) > GIS_MAX_COORD) return '坐标超出世界边界（±30,000,000）';
+    }
+    if (type === 'road') {
+        let len = 0;
+        for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+        if (len < 10) return `道路过短（${len.toFixed(1)} 方块，至少 10 方块）`;
+        return null;
+    }
+    const ring = (pts.length > 1 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1])
+        ? pts.slice(0, -1) : pts;
+    if (ring.length < 3) return '城区至少需要 3 个顶点';
+    let area = 0;
+    for (let i = 0; i < ring.length; i++) {
+        const a = ring[i];
+        const b = ring[(i + 1) % ring.length];
+        area += a[0] * b[1] - b[0] * a[1];
+    }
+    area = Math.abs(area) / 2;
+    if (area < 100) return `城区面积过小（${Math.round(area)} 方块²，至少 100）`;
+    if (ringSelfIntersects(ring)) return '城区边界存在自相交，请调整顶点后再完成';
+    return null;
+}
+
 export default function Gis() {
     const { user } = useAuth();
     const { showToast } = useToast();
@@ -423,6 +487,10 @@ export default function Gis() {
 
     /* ---------------- 绘制 → 新建 ---------------- */
     const onDrawComplete = useCallback((type, data) => {
+        if (type === 'road' || type === 'district') {
+            const err = validateDraftGeometry(type, data.geometry);
+            if (err) { showToast(err, 'error'); return false; }
+        }
         setCreating({ type, data });
         setDrawMode('none');
         setPanel('attr');
@@ -436,6 +504,7 @@ export default function Gis() {
         }
         setNewForm(base);
         if (data.point && mapRef.current) mapRef.current.focusOn(data.point.x, data.point.z, mapRef.current.getMap() ? mapRef.current.getMap().getZoom() : 0);
+        return true;
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
@@ -635,6 +704,7 @@ export default function Gis() {
 
     // 左侧图层栏折叠 / 顶部工具菜单 / 右侧抽屉
     const [railOpen, setRailOpen] = useState(true);
+    const [legendOpen, setLegendOpen] = useState(true);
     const [menu, setMenu] = useState(null);
     const drawer = panel === 'attr' ? null : panel;
 
@@ -862,15 +932,21 @@ export default function Gis() {
                             </section>
 
                             <section className="gwb-sec">
-                                <div className="gwb-sec-head">图例</div>
-                                <div className="gwb-legend">
-                                    <span><i style={{ background: '#5b8def' }} />城区</span>
-                                    <span><i style={{ background: '#8ecae6' }} />道路</span>
-                                    <span><i style={{ background: '#ffb703' }} />主干道</span>
-                                    <span><i style={{ background: '#ff5d8f' }} />标记</span>
-                                    <span><i style={{ background: '#ffd166' }} />集市地点</span>
-                                    <span><i className="is-outline" />无数据区</span>
-                                </div>
+                                <button type="button" className="gwb-sec-head gwb-sec-toggle"
+                                    aria-expanded={legendOpen} onClick={() => setLegendOpen((v) => !v)}>
+                                    <span>图例</span>
+                                    <span className="gwb-sec-caret">{legendOpen ? '−' : '+'}</span>
+                                </button>
+                                {legendOpen && (
+                                    <div className="gwb-legend">
+                                        <span><i style={{ background: '#5b8def' }} />城区</span>
+                                        <span><i style={{ background: '#8ecae6' }} />道路</span>
+                                        <span><i style={{ background: '#ffb703' }} />主干道</span>
+                                        <span><i style={{ background: '#ff5d8f' }} />标记</span>
+                                        <span><i style={{ background: '#ffd166' }} />集市地点</span>
+                                        <span><i className="is-outline" />无数据区</span>
+                                    </div>
+                                )}
                             </section>
 
                             <section className="gwb-sec">
@@ -919,6 +995,7 @@ export default function Gis() {
                         onSelect={onSelect}
                         drawMode={drawMode}
                         onDrawComplete={onDrawComplete}
+                        draftKey={`gis_draft_${worldId || 0}_${dimension}_${drawMode}`}
                         editTarget={selected && selected.type !== 'market_place' && selected.geometry ? { type: selected.type, geometry: geometryDraft || selected.geometry } : null}
                         editableVertices={vertexEdit && !!geometryDraft}
                         onVertexMove={onVertexMove}

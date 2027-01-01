@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../UI';
-import { isPermissionAdmin } from './usePermissions';
+import { isPermissionAdmin, hasPermission } from './usePermissions';
 import './permissions.css';
 
 const STATUS_LABEL = { ACTIVE: '启用', DISABLED: '禁用', ARCHIVED: '归档' };
@@ -38,7 +38,7 @@ function ModalBox({ open, title, onClose, children }) {
 export default function PermissionCenter() {
   const { user } = useAuth();
   const { showToast } = useToast();
-  const isSuper = Number(user?.level) >= 2;
+  const isSuper = hasPermission(user, 'admin.super');
   const canManage = isPermissionAdmin(user);
   const [innerTab, setInnerTab] = useState('roles');
   const [registry, setRegistry] = useState(null);
@@ -114,7 +114,7 @@ export default function PermissionCenter() {
           <div>
             <div className="adm-card-title">权限中心</div>
             <p className="adm-card-desc" style={{ margin: 0 }}>
-              三层模型：Level 基础权限 ∪ 多角色权限（并集，无继承）∪ 代码注册的细粒度权限。
+              单角色模型：用户的有效权限 = 其唯一 ACTIVE 角色所授予的权限节点 ∪ 代码注册的细粒度权限（无 Level 基础权限、无继承）。
               所有变更在下一次后端请求立即生效；不支持、也不存在任何单用户直接授权。
             </p>
           </div>
@@ -135,6 +135,7 @@ export default function PermissionCenter() {
           {[
             ['roles', `角色（${roleTotal}）`],
             ['templates', `系统模板（${templates.length}）`],
+            ['registry', `权限节点（${registry?.total ?? ''}）`],
             ['audit', '审计日志']
           ].map(([k, label]) => (
             <button key={k} className={`adm-tab ${innerTab === k ? 'active' : ''}`} onClick={() => setInnerTab(k)}>{label}</button>
@@ -239,6 +240,7 @@ export default function PermissionCenter() {
         </div>
       )}
 
+      {innerTab === 'registry' && <PermissionRegistry registry={registry} modules={modules} />}
       {innerTab === 'audit' && <AuditLog showToast={showToast} />}
 
       <CreateRoleModal
@@ -257,6 +259,74 @@ export default function PermissionCenter() {
           if (role && role.id) setSelectedId(role.id);
         }}
       />
+    </div>
+  );
+}
+
+/* ================= 权限节点注册表 ================= */
+function PermissionRegistry({ registry, modules }) {
+  const [kw, setKw] = useState('');
+  const [mod, setMod] = useState('');
+
+  if (!registry) return <div className="adm-card"><p className="adm-empty">加载权限注册表…</p></div>;
+  const list = (registry.permissions || []);
+  const q = kw.trim().toLowerCase();
+  const filtered = list
+    .filter(p => !mod || p.module === mod)
+    .filter(p => !q || p.key.toLowerCase().includes(q) || String(p.description || '').toLowerCase().includes(q) || String(p.resource || '').toLowerCase().includes(q) || String(p.action || '').toLowerCase().includes(q));
+  const grouped = {};
+  for (const p of filtered) {
+    if (!grouped[p.module]) grouped[p.module] = [];
+    grouped[p.module].push(p);
+  }
+  const modName = (m) => modules[m] || m || '其他';
+
+  return (
+    <div className="adm-card">
+      <div className="adm-card-head">
+        <div>
+          <div className="adm-card-title">权限节点注册表</div>
+          <p className="adm-card-desc" style={{ margin: 0 }}>
+            代码中注册的细粒度权限（permission_definitions）：角色可授予的只有这里列出的节点。共 {list.length} 个（启用 {registry.active ?? list.filter(p => p.status === 'ACTIVE').length} 个）。
+          </p>
+        </div>
+      </div>
+      <div className="perm-row" style={{ marginBottom: 12 }}>
+        <input
+          className="adm-input"
+          style={{ flex: '1 1 260px' }}
+          placeholder="搜索权限 key / 说明 / 资源 / 动作"
+          value={kw}
+          onChange={e => setKw(e.target.value)}
+        />
+        <select className="adm-input" style={{ width: 180 }} value={mod} onChange={e => setMod(e.target.value)}>
+          <option value="">全部模块</option>
+          {Object.entries(modules || {}).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <span className="adm-hint">命中 {filtered.length} / {list.length}</span>
+      </div>
+      {filtered.length === 0 ? (
+        <p className="adm-empty">没有匹配的权限节点</p>
+      ) : (
+        Object.entries(grouped).map(([m, arr]) => (
+          <div key={m} className="perm-module-block">
+            <div className="perm-module-title">
+              <span>{modName(m)}<span className="adm-hint" style={{ marginLeft: 6 }}>{m}</span></span>
+              <span className="perm-tag">{arr.length} 项</span>
+            </div>
+            {arr.map(p => (
+              <div key={p.key} className="perm-trace-perm" style={{ alignItems: 'flex-start' }}>
+                <span style={{ minWidth: 240 }}>
+                  <span className="adm-mono" style={{ fontSize: 12.5 }}>{p.key}</span>
+                  {p.protected && <span className="perm-tag protected" style={{ marginLeft: 6 }}>核心</span>}
+                  {p.status !== 'ACTIVE' && <span className="perm-tag disabled" style={{ marginLeft: 6 }}>{p.status}</span>}
+                </span>
+                <span className="perm-trace-src" style={{ whiteSpace: 'pre-line', lineHeight: 1.6 }}>{p.description || '（无说明）'}</span>
+              </div>
+            ))}
+          </div>
+        ))
+      )}
     </div>
   );
 }
@@ -491,7 +561,7 @@ function RoleMembers({ role, canManage, onChanged, showToast }) {
     const ids = [...picked];
     if (!ids.length) return;
     const names = userResults.filter(u => ids.includes(u.id)).map(u => u.nickname || u.username);
-    const ok = window.confirm(`确定向角色「${role.name}」批量添加 ${ids.length} 名成员？\n名单：${names.join('、')}`);
+    const ok = window.confirm(`确定向角色「${role.name}」加入 ${ids.length} 名成员？\n（单角色模型：若其中某人已有其它角色，其原角色将被替换为「${role.name}」）\n名单：${names.join('、')}`);
     if (!ok) return;
     setAdding(true);
     setResults(null);
@@ -548,7 +618,7 @@ function RoleMembers({ role, canManage, onChanged, showToast }) {
               <img src={m.avatar || '/images/default-avatar.png'} alt="" style={{ width: 30, height: 30, borderRadius: '50%', objectFit: 'cover' }} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ fontWeight: 600 }}>{m.nickname || m.username}</span>
-                <span className="text-secondary" style={{ fontSize: 12, marginLeft: 8 }}>@{m.username} · Level {m.level}</span>
+                <span className="text-secondary" style={{ fontSize: 12, marginLeft: 8 }}>@{m.username}</span>
                 {m.frozen && <span className="perm-tag disabled" style={{ marginLeft: 6 }}>已冻结</span>}
               </div>
               <span className="adm-hint">{fmtDate(m.joinedAt)}</span>
@@ -587,7 +657,7 @@ function RoleMembers({ role, canManage, onChanged, showToast }) {
                     return next;
                   })}
                 />
-                <span>{u.nickname || u.username} <span className="text-secondary" style={{ fontSize: 12 }}>@{u.username} · Level {u.level}</span></span>
+                <span>{u.nickname || u.username} <span className="text-secondary" style={{ fontSize: 12 }}>@{u.username}</span></span>
               </label>
             ))}
           </div>

@@ -37,7 +37,32 @@ router.get('/users', requirePermission('admin.users.view'), async (req, res) => 
                 u.generation_display = g ? g.name : '';
             }
         } catch (e) { /* 代系解析失败不影响用户列表 */ }
-        
+
+        // 附加当前角色（单一角色模型：permission_role_members 直连 user，行内附带 role_id/role_key/role_name）
+        try {
+            const ids = users.map(u => u.id);
+            if (ids.length) {
+                const ph = ids.map(() => '?').join(',');
+                const roleRows = await db.all(
+                    `SELECT m.user_id, r.id AS role_id, r.key AS role_key, r.name AS role_name, r.scope AS role_scope
+                       FROM permission_role_members m
+                       JOIN permission_roles r ON r.id = m.role_id
+                      WHERE m.user_id IN (${ph}) AND r.status = 'ACTIVE'
+                      ORDER BY r.id ASC`,
+                    ids
+                );
+                const map = new Map();
+                for (const rr of roleRows) if (!map.has(rr.user_id)) map.set(rr.user_id, rr);
+                for (const u of users) {
+                    const rr = map.get(u.id);
+                    u.role_id = rr ? rr.role_id : null;
+                    u.role_key = rr ? rr.role_key : null;
+                    u.role_name = rr ? rr.role_name : null;
+                    u.role_scope = rr ? rr.role_scope : null;
+                }
+            }
+        } catch (e) { /* 角色附带失败不影响列表 */ }
+
         const countResult = await db.get(
             `SELECT COUNT(*) as total FROM users ${whereClause}`,
             params
@@ -108,48 +133,62 @@ router.put('/users/:id', requirePermission('admin.users.edit'), async (req, res)
     }
 });
 
-// 设置用户等级（超级管理员）
-router.put('/users/:id/level', requirePermission('admin.users.level'), async (req, res) => {
+// 设置用户角色（单角色：一个用户同一时间只能属于一个角色；原「设置用户等级」接口已由角色体系替代）
+// body：{ role_key: 'admin' } 或 { role_id: 3 } 或 { role_ids: [3] }；传 null / 空数组表示清空该用户角色
+router.put('/users/:id/role', requirePermission('admin.users.role'), async (req, res) => {
     try {
-        const { id } = req.params;
-        const level = Number(req.body?.level);
+        const targetId = Number(req.params.id);
+        if (!targetId) return res.status(400).json({ error: '用户 ID 无效', code: 'VALIDATION_ERROR' });
+        const rolesLib = perms.roles;
+        const actor = rolesLib.makeActor(req.permCtx);
 
-        if (req.body?.level === undefined || !Number.isInteger(level) || level < 0 || level > 2) {
-            return res.status(400).json({ error: '无效的用户等级（有效值：0-2）', code: 'VALIDATION_ERROR' });
+        let roleId = req.body?.role_id ?? req.body?.roleId ?? null;
+        const roleKey = req.body?.role_key || req.body?.roleKey || null;
+        if (roleId === null && !roleKey) {
+            const arr = req.body?.role_ids || req.body?.roleIds || req.body?.roles || [];
+            roleId = Array.isArray(arr) ? (arr[0] ?? null) : arr;
+        }
+        let role = null;
+        if (roleKey) {
+            role = await db.get('SELECT * FROM permission_roles WHERE key = ?', [String(roleKey)]);
+            if (!role) return res.status(404).json({ error: '角色不存在', code: 'ROLE_NOT_FOUND' });
+        } else if (roleId) {
+            role = await db.get('SELECT * FROM permission_roles WHERE id = ?', [Number(roleId)]);
+            if (!role) return res.status(404).json({ error: '角色不存在', code: 'ROLE_NOT_FOUND' });
         }
 
-        const target = await db.get('SELECT id, username, nickname, level FROM users WHERE id = ?', [id]);
-        if (!target) return res.status(404).json({ error: '用户不存在', code: 'USER_NOT_FOUND' });
-        if (Number(target.level) < 0) return res.status(400).json({ error: '系统账号不能调整等级', code: 'SYSTEM_ACCOUNT' });
-        // 超级管理员保护：只有 Level 2 能设置 Level 2；非 Level 2 不能修改任何 Level 2 账号
-        if (Number(req.userLevel) < 2 && (level >= 2 || Number(target.level) >= 2)) {
-            return res.status(403).json({ error: '只有超级管理员可以管理 Level 2 账号', code: 'SUPER_ADMIN_PROTECTED' });
-        }
-        // 不允许把最后一个 Level 2 降级（避免权限体系失去最高管理入口）
-        if (level < 2 && Number(target.level) >= 2) {
-            const supers = await db.get('SELECT COUNT(*) AS c FROM users WHERE level >= 2');
-            if (supers.c <= 1) {
-                return res.status(400).json({ error: '不能降级最后一个超级管理员', code: 'LAST_SUPER_ADMIN' });
-            }
+        // 保护最后一个超级管理员：不允许把唯一超管改成其他角色或清空角色
+        const currentSuper = await db.get(
+            `SELECT COUNT(*) AS c FROM permission_role_members m JOIN permission_roles r ON r.id = m.role_id WHERE r.key = 'super_admin'`
+        );
+        const targetIsSuper = await db.get(
+            `SELECT 1 AS x FROM permission_role_members m JOIN permission_roles r ON r.id = m.role_id WHERE m.user_id = ? AND r.key = 'super_admin'`,
+            [targetId]
+        );
+        const nextIsSuper = !!(role && role.key === 'super_admin');
+        if (targetIsSuper && !nextIsSuper && Number(currentSuper.c) <= 1) {
+            return res.status(400).json({ error: '不能移除最后一个超级管理员', code: 'LAST_SUPER_ADMIN' });
         }
 
-        if (Number(target.level) !== level) {
-            await db.run(
-                'UPDATE users SET level = ?, updated_at = ? WHERE id = ?',
-                [level, getLocalTimestamp(), target.id]
-            );
-            await perms.audit.record({
-                actorId: req.userId, action: 'user_level_update', targetType: 'user', targetId: target.id,
-                before: { level: target.level }, after: { level },
-                note: '调整用户「' + (target.nickname || target.username) + '」等级 ' + target.level + ' → ' + level,
-                ip: (req.headers['x-forwarded-for'] || req.ip || '').toString().split(',')[0].trim()
-            });
+        const out = await rolesLib.setUserRoles(actor, targetId, role ? [role.id] : [], {
+            ip: (req.headers['x-forwarded-for'] || req.ip || '').toString().split(',')[0].trim()
+        });
+        const after = await db.get('SELECT level FROM users WHERE id = ?', [targetId]);
+        if (out.failCount > 0) {
+            const failed = out.results.find(r => !r.ok);
+            return res.status(403).json({ error: (failed && failed.error) || '角色调整失败', code: (failed && failed.code) || 'ERROR', ...out });
         }
-
-        res.json({ message: '用户等级设置成功', level, effectiveNextRequest: true });
+        res.json({
+            message: role ? `已将用户角色设置为「${role.name}」` : '已清空用户角色',
+            role: role ? { id: role.id, key: role.key, name: role.name } : null,
+            level: after ? after.level : null,
+            effectiveNextRequest: true,
+            ...out
+        });
     } catch (error) {
-        logger.error('设置用户等级错误:', error);
-        res.status(500).json({ error: '设置用户等级失败' });
+        const status = error.status || 500;
+        if (status >= 500) logger.error('设置用户角色错误:', error);
+        res.status(status).json({ error: error.message || '设置用户角色失败', code: error.code || 'ERROR' });
     }
 });
 

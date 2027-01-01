@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { hasPermission } from '../components/permissions/usePermissions';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -26,7 +27,7 @@ export default function PayRecords() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('all');
   /** 管理员或认证成员才能开缴费单（后端同样校验） */
-  const canCreateCharge = !!user && (user.level >= 1 || user.email_verified);
+  const canCreateCharge = !!user && (hasPermission(user, 'admin.enter') || user.email_verified);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -66,7 +67,7 @@ export default function PayRecords() {
           <p>扫码支付的每一笔都全额留痕，可随时核对</p>
           <div className="flex" style={{ gap: 10, flexWrap: 'wrap' }}>
             <Link to="/pay" className="btn btn-primary">去支付中心</Link>
-            {user && user.level >= 1 && <Link to="/pay/admin" className="btn btn-ghost" style={{ color: '#fff', borderColor: 'rgba(255,255,255,0.4)' }}>支付管理</Link>}
+            {user && hasPermission(user, 'admin.enter') && <Link to="/pay/admin" className="btn btn-ghost" style={{ color: '#fff', borderColor: 'rgba(255,255,255,0.4)' }}>支付管理</Link>}
           </div>
         </div>
       </div>

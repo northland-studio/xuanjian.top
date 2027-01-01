@@ -13,6 +13,64 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRe
 import 'leaflet/dist/leaflet.css';
 import { createBlockLayer } from './GisBlockLayer';
 
+/** 吸附阈值（屏幕像素）：绘制时靠近已有顶点/边自动吸附 */
+const SNAP_PX = 12;
+
+function collectGeomPoints(o) {
+    const out = [];
+    if (!o || !o.geometry) return out;
+    if (o.type === 'road' && o.geometry.type === 'LineString') {
+        for (const c of o.geometry.coordinates || []) out.push(c);
+    } else if (o.type === 'district') {
+        const polys = o.geometry.type === 'Polygon' ? [o.geometry.coordinates]
+            : (o.geometry.type === 'MultiPolygon' ? o.geometry.coordinates : []);
+        for (const poly of polys) {
+            for (const ring of poly || []) {
+                const r = (ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]) ? ring.slice(0, -1) : ring;
+                for (const c of r) out.push(c);
+            }
+        }
+    }
+    return out;
+}
+
+/** 找到离 mc 最近的吸附点：优先顶点，其次边上的投影点。未命中返回 null */
+function findSnapPoint(map, mc, objects, draftPts) {
+    if (!map) return null;
+    const scale = Math.pow(2, map.getZoom());
+    const thr = SNAP_PX / scale;
+    let best = null;
+    let bestD = thr * thr;
+    const test = (x, z, kind) => {
+        const dx = x - mc.x; const dz = z - mc.z;
+        const d = dx * dx + dz * dz;
+        if (d < bestD) { bestD = d; best = { x, z, kind, dist: Math.sqrt(d) }; }
+    };
+    const testLine = (pts) => {
+        for (let i = 0; i < pts.length; i++) {
+            test(pts[i][0], pts[i][1], 'vertex');
+            if (i > 0) {
+                const ax = pts[i - 1][0]; const az = pts[i - 1][1];
+                const bx = pts[i][0]; const bz = pts[i][1];
+                const vx = bx - ax; const vz = bz - az;
+                const len2 = vx * vx + vz * vz;
+                if (len2 > 1e-9) {
+                    const t = Math.max(0, Math.min(1, ((mc.x - ax) * vx + (mc.z - az) * vz) / len2));
+                    test(ax + vx * t, az + vz * t, 'edge');
+                }
+            }
+        }
+    };
+    if (draftPts && draftPts.length > 1) testLine(draftPts);
+    for (const o of objects || []) {
+        if (o.type !== 'road' && o.type !== 'district') continue;
+        const pts = collectGeomPoints(o);
+        if (pts.length) testLine(pts);
+    }
+    if (!best) return null;
+    return { x: Math.round(best.x * 100) / 100, z: Math.round(best.z * 100) / 100, kind: best.kind };
+}
+
 const LAYER_DEFS = [
     { key: 'blocks', label: 'Mc 方块地图' },
     { key: 'district', label: '城区边界' },
@@ -53,6 +111,8 @@ const GisMap = forwardRef(function GisMap(props, ref) {
         onSelect,
         drawMode = 'none',
         onDrawComplete,
+        onDraftChange,
+        draftKey = '',              // localStorage 草稿键：绘制中途刷新/误关后可恢复
         editTarget = null,          // { type:'road'|'district', geometry }
         editableVertices = false,
         onVertexMove,
@@ -96,8 +156,15 @@ const GisMap = forwardRef(function GisMap(props, ref) {
     const finishDraftRef = useRef(() => { });
     const cancelDraftRef = useRef(() => { });
     const [ready, setReady] = useState(false);
-    const [draftCount, setDraftCount] = useState(0);
+    const [draftStats, setDraftStats] = useState({ count: 0, length: 0, area: 0 });
+    const [draftInfo, setDraftInfo] = useState({ canUndo: false, canRedo: false });
     const [cursor, setCursor] = useState(null);
+    const draftCount = draftStats.count;
+    const objectsRef = useRef(objects);
+    const onDraftChangeRef = useRef(onDraftChange);
+    const historyRef = useRef({ past: [], future: [] });
+    const draftKeyRef = useRef(draftKey);
+    draftKeyRef.current = draftKey;
 
     onBoundsRef.current = onBoundsChange;
     onSelectRef.current = onSelect;
@@ -105,6 +172,8 @@ const GisMap = forwardRef(function GisMap(props, ref) {
     onDrawCompleteRef.current = onDrawComplete;
     pickerRef.current = picker;
     onPickRef.current = onPick;
+    objectsRef.current = objects;
+    onDraftChangeRef.current = onDraftChange;
 
     const bmEnabled = !!(blockMap && blockMap.enabled);
     const bmWorldId = blockMap ? blockMap.worldId : null;
@@ -113,6 +182,101 @@ const GisMap = forwardRef(function GisMap(props, ref) {
     const bmDataBbox = blockMap ? blockMap.dataBbox : null;
     const bmDataBboxKey = bmDataBbox
         ? `${bmDataBbox.minX},${bmDataBbox.minZ},${bmDataBbox.maxX},${bmDataBbox.maxZ}` : '';
+
+    /* ---------------- 草稿工具：撤销/重做历史 · 实时统计 · 顶点/边吸附 ---------------- */
+    const computeDraftStats = () => {
+        const pts = draftRef.current || [];
+        const mode = drawModeRef.current;
+        let length = 0;
+        for (let i = 1; i < pts.length; i++) {
+            const dx = pts[i][0] - pts[i - 1][0];
+            const dz = pts[i][1] - pts[i - 1][1];
+            length += Math.sqrt(dx * dx + dz * dz);
+        }
+        let area = 0;
+        if (mode === 'district' && pts.length >= 3) {
+            let s = 0;
+            for (let i = 0; i < pts.length; i++) {
+                const a = pts[i];
+                const b = pts[(i + 1) % pts.length];
+                s += a[0] * b[1] - b[0] * a[1];
+            }
+            area = Math.abs(s) / 2;
+        }
+        return { count: pts.length, length: Math.round(length * 10) / 10, area: Math.round(area) };
+    };
+
+    const emitDraftStats = () => {
+        const s = computeDraftStats();
+        setDraftStats((prev) => (prev.count === s.count && prev.length === s.length && prev.area === s.area ? prev : s));
+        if (onDraftChangeRef.current) onDraftChangeRef.current({ ...s, mode: drawModeRef.current });
+    };
+
+    const persistDraft = () => {
+        const key = draftKeyRef.current;
+        if (!key || typeof localStorage === 'undefined') return;
+        try {
+            const pts = draftRef.current || [];
+            if (!pts.length) localStorage.removeItem(key);
+            else localStorage.setItem(key, JSON.stringify({ pts, mode: drawModeRef.current, ts: Date.now() }));
+        } catch (e) { /* 忽略存储异常（配额/隐私模式） */ }
+    };
+
+    const syncDraftView = () => {
+        const hist = historyRef.current;
+        setDraftInfo({ canUndo: hist.past.length > 0, canRedo: hist.future.length > 0 });
+        if (renderDraftRef.current) renderDraftRef.current();
+        emitDraftStats();
+        persistDraft();
+    };
+
+    const commitDraft = (next, recordHistory = true) => {
+        const hist = historyRef.current;
+        if (recordHistory) {
+            hist.past.push(draftRef.current);
+            if (hist.past.length > 200) hist.past.shift();
+        }
+        hist.future = [];
+        draftRef.current = next;
+        syncDraftView();
+    };
+
+    const undoDraft = () => {
+        const hist = historyRef.current;
+        if (!hist.past.length) return;
+        hist.future.push(draftRef.current);
+        draftRef.current = hist.past.pop();
+        syncDraftView();
+    };
+
+    const redoDraft = () => {
+        const hist = historyRef.current;
+        if (!hist.future.length) return;
+        hist.past.push(draftRef.current);
+        draftRef.current = hist.future.pop();
+        syncDraftView();
+    };
+
+    const resetDraft = () => {
+        historyRef.current = { past: [], future: [] };
+        draftRef.current = [];
+        syncDraftView();
+    };
+
+    const snapTo = (mc) => findSnapPoint(mapRef.current, mc, objectsRef.current, draftRef.current);
+
+    const setSnapIndicator = (snap) => {
+        const L = libRef.current;
+        const map = mapRef.current;
+        const g = groupsRef.current && groupsRef.current.snap;
+        if (!L || !map || !g) return;
+        g.clearLayers();
+        if (!snap) return;
+        L.circleMarker(mcToLatLng(snap.x, snap.z), {
+            radius: 7, color: '#00e5ff', weight: 3,
+            fillColor: '#00e5ff', fillOpacity: snap.kind === 'vertex' ? 0.5 : 0.18, interactive: false
+        }).addTo(g);
+    };
 
     /* ---------------- 初始化 Leaflet（动态 import，避免 SSR 访问 window） ---------------- */
     useEffect(() => {
@@ -134,7 +298,7 @@ const GisMap = forwardRef(function GisMap(props, ref) {
             map.setView([0, 0], -3);
 
             const groups = {};
-            for (const g of ['grid', 'hillshade', 'contour', 'missing', 'district', 'road', 'marker', 'market', 'edit', 'draft', 'vertices', 'pick']) {
+            for (const g of ['grid', 'hillshade', 'contour', 'missing', 'district', 'road', 'marker', 'market', 'edit', 'draft', 'vertices', 'pick', 'snap']) {
                 groups[g] = L.layerGroup().addTo(map);
             }
             groupsRef.current = groups;
@@ -190,25 +354,36 @@ const GisMap = forwardRef(function GisMap(props, ref) {
                 const mc = latLngToMc(e.latlng);
                 setCursor({ x: Math.round(mc.x), z: Math.round(mc.z) });
                 if (onCursor) onCursor({ x: Math.round(mc.x), z: Math.round(mc.z) });
+                const modeNow = drawModeRef.current;
+                if (modeNow === 'road' || modeNow === 'district') {
+                    const snap = snapTo(mc);
+                    setSnapIndicator(snap);
+                    const box = map.getContainer();
+                    if (box) box.style.cursor = snap ? 'pointer' : 'crosshair';
+                }
             });
+
+            map.on('mouseout', () => { setSnapIndicator(null); });
 
             // 绘制 / 选点 点击
             map.on('click', (e) => {
                 const mc = latLngToMc(e.latlng);
-                const pt = [Math.round(mc.x * 100) / 100, Math.round(mc.z * 100) / 100];
+                const mode = drawModeRef.current;
+                const snap = (mode === 'road' || mode === 'district') ? snapTo(mc) : null;
+                const pt = snap ? [snap.x, snap.z] : [Math.round(mc.x * 100) / 100, Math.round(mc.z * 100) / 100];
                 if (pickerRef.current) {
                     if (onPickRef.current) onPickRef.current({ x: pt[0], z: pt[1] });
                     return;
                 }
-                const mode = drawModeRef.current;
                 if (mode === 'marker') {
                     if (onDrawCompleteRef.current) onDrawCompleteRef.current('marker', { point: { x: pt[0], z: pt[1] } });
                     return;
                 }
                 if (mode === 'road' || mode === 'district') {
-                    draftRef.current = [...draftRef.current, pt];
-                    setDraftCount(draftRef.current.length);
-                    renderDraftRef.current();
+                    const cur = draftRef.current;
+                    const last = cur[cur.length - 1];
+                    if (last && last[0] === pt[0] && last[1] === pt[1]) return;
+                    commitDraft([...cur, pt]);
                 }
             });
 
@@ -221,23 +396,33 @@ const GisMap = forwardRef(function GisMap(props, ref) {
                 e.preventDefault();
                 const mode = drawModeRef.current;
                 if (mode === 'road' || mode === 'district') {
-                    draftRef.current = draftRef.current.slice(0, -1);
-                    setDraftCount(draftRef.current.length);
-                    renderDraftRef.current();
+                    if (draftRef.current.length) commitDraft(draftRef.current.slice(0, -1));
                 }
             });
 
             keyHandler = (e) => {
                 if (!containerRef.current) return;
                 const tag = (e.target && e.target.tagName) || '';
-                if (/INPUT|TEXTAREA|SELECT/.test(tag)) return;
+                if (/INPUT|TEXTAREA|SELECT|BUTTON/.test(tag)) return;
+                const drawing = drawModeRef.current === 'road' || drawModeRef.current === 'district';
+                const mod = e.ctrlKey || e.metaKey;
+                if (mod && (e.key === 'z' || e.key === 'Z')) {
+                    if (!drawing) return;
+                    e.preventDefault();
+                    if (e.shiftKey) redoDraft(); else undoDraft();
+                    return;
+                }
+                if (mod && (e.key === 'y' || e.key === 'Y')) {
+                    if (!drawing) return;
+                    e.preventDefault();
+                    redoDraft();
+                    return;
+                }
                 if (e.key === 'Escape') cancelDraftRef.current();
                 else if (e.key === 'Enter') finishDraftRef.current();
-                else if (e.key === 'Backspace' && (drawModeRef.current === 'road' || drawModeRef.current === 'district')) {
+                else if (e.key === 'Backspace' && drawing) {
                     e.preventDefault();
-                    draftRef.current = draftRef.current.slice(0, -1);
-                    setDraftCount(draftRef.current.length);
-                    renderDraftRef.current();
+                    if (draftRef.current.length) commitDraft(draftRef.current.slice(0, -1));
                 }
             };
             window.addEventListener('keydown', keyHandler);
@@ -288,30 +473,47 @@ const GisMap = forwardRef(function GisMap(props, ref) {
 
     useEffect(() => {
         if (!ready) return;
+        setSnapIndicator(null);
+        // 进入绘制模式时，尝试从 localStorage 恢复上次未完成草稿
+        if (draftKey && (drawMode === 'road' || drawMode === 'district') && !draftRef.current.length) {
+            try {
+                const raw = localStorage.getItem(draftKey);
+                if (raw) {
+                    const d = JSON.parse(raw);
+                    if (d && Array.isArray(d.pts) && d.pts.length && (!d.mode || d.mode === drawMode)) {
+                        historyRef.current = { past: [], future: [] };
+                        draftRef.current = d.pts;
+                        setDraftInfo({ canUndo: false, canRedo: false });
+                    }
+                }
+            } catch (e) { /* 忽略损坏的草稿 */ }
+        }
         renderDraft();
-    }, [ready, drawMode, renderDraft]);
+        emitDraftStats();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [ready, drawMode, renderDraft, draftKey]);
 
     const finishDraft = () => {
         const mode = drawModeRef.current;
         const pts = draftRef.current;
         if (!onDrawCompleteRef.current) return;
         if (mode === 'road' && pts.length >= 2) {
-            onDrawCompleteRef.current('road', { geometry: { type: 'LineString', coordinates: pts } });
-            draftRef.current = [];
-            setDraftCount(0);
-            renderDraft();
+            const geometry = { type: 'LineString', coordinates: pts };
+            // 回调返回 false 表示校验未通过：保留草稿供用户继续调整
+            if (onDrawCompleteRef.current('road', { geometry }) === false) return;
+            resetDraft();
+            setSnapIndicator(null);
         } else if (mode === 'district' && pts.length >= 3) {
             const ring = [...pts, [pts[0][0], pts[0][1]]];
-            onDrawCompleteRef.current('district', { geometry: { type: 'Polygon', coordinates: [ring] } });
-            draftRef.current = [];
-            setDraftCount(0);
-            renderDraft();
+            const geometry = { type: 'Polygon', coordinates: [ring] };
+            if (onDrawCompleteRef.current('district', { geometry }) === false) return;
+            resetDraft();
+            setSnapIndicator(null);
         }
     };
     const cancelDraft = () => {
-        draftRef.current = [];
-        setDraftCount(0);
-        renderDraft();
+        resetDraft();
+        setSnapIndicator(null);
     };
 
     renderDraftRef.current = renderDraft;
@@ -319,12 +521,8 @@ const GisMap = forwardRef(function GisMap(props, ref) {
     cancelDraftRef.current = cancelDraft;
 
     useImperativeHandle(ref, () => ({
-        finishDraft, cancelDraft,
-        undoDraft() {
-            draftRef.current = draftRef.current.slice(0, -1);
-            setDraftCount(draftRef.current.length);
-            renderDraft();
-        },
+        finishDraft, cancelDraft, undoDraft, redoDraft,
+        getDraftStats: () => ({ ...computeDraftStats(), ...draftInfo }),
         getDraftCount: () => draftRef.current.length,
         getMap: () => mapRef.current,
         focusOn(x, z, zoom) {
@@ -596,10 +794,15 @@ const GisMap = forwardRef(function GisMap(props, ref) {
     }, [ready, hillshade, layerState.hillshade]);
 
     /* ---------------- 样式 ---------------- */
+    const drawStatsText = draftCount
+        ? (drawMode === 'district'
+            ? `${draftCount} 个顶点 · 面积 ${draftStats.area.toLocaleString('zh-CN')} 方块²`
+            : `${draftCount} 个顶点 · 长度 ${draftStats.length.toLocaleString('zh-CN')} 方块`)
+        : '';
     const draftHint = drawMode === 'road'
-        ? `绘制道路：单击加顶点（已 ${draftCount} 个）· 双击/Enter 完成 · 右键/Backspace 撤销 · Esc 取消`
+        ? `绘制道路：单击加顶点（吸附已开启）· 双击/Enter 完成 · Ctrl+Z 撤销 · Esc 取消`
         : drawMode === 'district'
-            ? `绘制城区：单击加边界点（已 ${draftCount} 个，≥3）· 双击/Enter 完成 · 右键撤销 · Esc 取消`
+            ? `绘制城区：单击加边界点（≥3 点，吸附已开启）· 双击/Enter 完成 · Ctrl+Z 撤销 · Esc 取消`
             : drawMode === 'marker' ? '单击地图放置地点标记' : picker ? '单击地图选择集市地点（也可直接输入坐标）' : '';
 
     const layerToggles = [];
@@ -631,6 +834,16 @@ const GisMap = forwardRef(function GisMap(props, ref) {
                 {layerToggles}
             </div>
             {draftHint && <div className="gis-map-hint">{draftHint}</div>}
+            {(drawMode === 'road' || drawMode === 'district') && (
+                <div className="gis-draft-bar">
+                    <span className="gis-draft-title">{drawMode === 'road' ? '绘制道路' : '绘制城区'}</span>
+                    {drawStatsText && <span className="gis-draft-stats">{drawStatsText}</span>}
+                    <button type="button" className="gis-draft-btn" disabled={!draftInfo.canUndo} onClick={undoDraft}>撤销</button>
+                    <button type="button" className="gis-draft-btn" disabled={!draftInfo.canRedo} onClick={redoDraft}>重做</button>
+                    <button type="button" className="gis-draft-btn is-primary" disabled={drawMode === 'road' ? draftCount < 2 : draftCount < 3} onClick={finishDraft}>完成</button>
+                    <button type="button" className="gis-draft-btn" onClick={cancelDraft}>取消</button>
+                </div>
+            )}
             <div className="gis-map-coords">
                 {zoomLabel && <span>{zoomLabel}</span>}
                 {cursor && <span>X {cursor.x} · Z {cursor.z}</span>}

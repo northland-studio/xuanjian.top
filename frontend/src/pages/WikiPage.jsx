@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { hasPermission } from '../components/permissions/usePermissions';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -36,7 +37,7 @@ export default function WikiPage() {
   // Google AdSense（Auto Ads）：仅在文章存在时注入脚本（空状态 / 404 不投放）
   useAdSense(!!(data && data.page));
 
-  const isAdmin = !!user && user.level >= 1;
+  const isAdmin = !!user && hasPermission(user, 'admin.enter');
 
   useEffect(() => {
     if (seededTree) return;

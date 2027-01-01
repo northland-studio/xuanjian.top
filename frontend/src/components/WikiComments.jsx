@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { hasPermission } from './permissions/usePermissions';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -70,7 +71,7 @@ export default function WikiComments({ pageId, initialCount = null }) {
     }
   };
 
-  const canRemove = (c) => user && (Number(user.id) === Number(c.user_id) || Number(user.level) >= 1);
+  const canRemove = (c) => user && (Number(user.id) === Number(c.user_id) || hasPermission(user, 'admin.enter'));
   const pages = Math.ceil(total / LIMIT);
 
   return (

@@ -202,8 +202,63 @@
   text-align: center;
 }
 
-.gis-map-coords {
+.gis-draft-bar {
   position: absolute;
+  left: 50%;
+  bottom: 46px;
+  transform: translateX(-50%);
+  z-index: 520;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid #35507a;
+  background: rgba(8, 16, 28, 0.94);
+  color: #d9ecff;
+  font-size: 12px;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+}
+
+.gis-draft-title {
+  color: #ffd166;
+  font-weight: 600;
+}
+
+.gis-draft-stats {
+  color: #9fc2e8;
+  font-family: monospace;
+}
+
+.gis-draft-btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid #2b3a55;
+  background: rgba(20, 34, 56, 0.9);
+  color: #b8cbe6;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.gis-draft-btn:hover:not(:disabled) {
+  color: #eaf4ff;
+  border-color: #3d7fbf;
+}
+
+.gis-draft-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.gis-draft-btn.is-primary {
+  border-color: #3d7fbf;
+  background: rgba(30, 64, 104, 0.95);
+  color: #eaf4ff;
+}
+
+.gis-map-coords {  position: absolute;
   left: 8px;
   bottom: 8px;
   z-index: 500;

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { hasPermission } from '../components/permissions/usePermissions';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -128,7 +129,7 @@ export default function PayCharge() {
     return () => clearTimeout(t);
   }, [memberQ, searchMembers]);
 
-  const isManager = !!(data && (data.isCreator || (user && user.level >= 1)));
+  const isManager = !!(data && (data.isCreator || (user && hasPermission(user, 'admin.enter'))));
 
   const addTarget = async (member) => {
     if (busy) return;

@@ -5,7 +5,7 @@ const express = require('express');
 const logger = require('../lib/logger');
 const db = require('../database');
 const { getLocalTimestamp } = require('../database');
-const { authMiddleware, adminMiddleware, requirePermission, adminOrPermission } = require('../middleware/auth');
+const { authMiddleware, adminMiddleware, requirePermission, requireAnyPermission, adminOrPermission } = require('../middleware/auth');
 const perms = require('../lib/permissions');
 const { addContributionLog } = require('../lib/contribution');
 const { createNotification } = require('./notifications');
@@ -170,21 +170,37 @@ router.get('/all-transfers', adminOrPermission('economy.contribution_points.mana
     }
 });
 
-// 管理端：手动调整用户贡献点（正负均可，记 admin 流水）
-// 权限：economy.contribution_points.manage（Level 2 天然拥有；也可由「经济管理员」角色授予）
-// 审计：操作者 / 目标用户 / 金额 / 理由 / 调整前后余额 / 时间 —— 禁止直接改余额而不写账本
-router.put('/admin/:userId', requirePermission('economy.contribution_points.manage'), async (req, res) => {
+// 管理端：手动调整用户贡献点（正负均可，支持两位小数，记 admin 流水）
+// 权限：economy.contribution_points.adjust 或 economy.contribution_points.manage
+// 审计：操作者 / 目标用户 / 金额 / 理由（必填）/ 调整前后余额 / 时间 —— 禁止直接改余额而不写账本
+const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+
+router.put('/admin/:userId', requireAnyPermission(['economy.contribution_points.adjust', 'economy.contribution_points.manage']), async (req, res) => {
     try {
         const { userId } = req.params;
         const { amount, note, reason } = req.body;
-        const amt = parseInt(amount);
-        const adjustReason = String(reason || note || '').trim().slice(0, 200) || '管理员调整';
+        const raw = String(amount ?? '').trim();
+        const num = Number(raw);
+        const adjustReason = String(reason || note || '').trim().slice(0, 200);
 
-        if (!amt || amt === 0) {
+        if (raw === '' || !Number.isFinite(num)) {
+            return res.status(400).json({ error: '调整数量必须是数字', code: 'VALIDATION_ERROR' });
+        }
+        if (Math.abs(num * 100 - Math.round(num * 100)) > 1e-6) {
+            return res.status(400).json({ error: '调整数量最多保留两位小数', code: 'TOO_MANY_DECIMALS' });
+        }
+        const amt = round2(num);
+        if (amt === 0) {
             return res.status(400).json({ error: '调整数量不能为0', code: 'VALIDATION_ERROR' });
         }
+        if (!adjustReason) {
+            return res.status(400).json({ error: '请填写调整理由（将写入贡献点流水）', code: 'REASON_REQUIRED' });
+        }
 
-        const target = await db.get('SELECT id, nickname, username, COALESCE(contribution, 0) AS contribution FROM users WHERE id = ?', [userId]);
+        const target = await db.get(
+            'SELECT id, nickname, username, level, COALESCE(contribution, 0) AS contribution FROM users WHERE id = ?',
+            [userId]
+        );
         if (!target) {
             return res.status(404).json({ error: '用户不存在', code: 'USER_NOT_FOUND' });
         }
@@ -192,18 +208,15 @@ router.put('/admin/:userId', requirePermission('economy.contribution_points.mana
             return res.status(400).json({ error: '系统账号不能人工调整贡献点', code: 'SYSTEM_ACCOUNT' });
         }
 
-        const beforeBalance = Number(target.contribution || 0);
-        const afterBalance = beforeBalance + amt;
+        const beforeBalance = round2(Number(target.contribution || 0));
+        const afterBalance = round2(beforeBalance + amt);
         if (afterBalance < 0) {
             return res.status(400).json({ error: '调整后贡献点为负数，操作取消', code: 'NEGATIVE_BALANCE' });
         }
 
         const ip = (req.headers['x-forwarded-for'] || req.ip || '').toString().split(',')[0].trim();
         const logId = await db.transaction(async () => {
-            await db.run(
-                'UPDATE users SET contribution = COALESCE(contribution, 0) + ? WHERE id = ?',
-                [amt, target.id]
-            );
+            await db.run('UPDATE users SET contribution = ? WHERE id = ?', [afterBalance, target.id]);
             // 账本：operator_id / balance_before / balance_after 全部落库（migration 104 新增列）
             const r = await db.run(
                 `INSERT INTO contribution_logs
@@ -225,6 +238,7 @@ router.put('/admin/:userId', requirePermission('economy.contribution_points.mana
             message: '贡献点调整成功',
             userId: target.id,
             amount: amt,
+            reason: adjustReason,
             balanceBefore: beforeBalance,
             balanceAfter: afterBalance,
             logId

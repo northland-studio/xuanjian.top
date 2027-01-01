@@ -1,4 +1,5 @@
 import { useAuth } from '../context/AuthContext';
+import { hasPermission } from '../components/permissions/usePermissions';
 import { useServerData } from '../context/ServerDataContext';
 
 const FEATURES = [
@@ -158,7 +159,7 @@ export default function Mods() {
         <div className="text-secondary" style={{ fontSize: 12, marginTop: 12, lineHeight: 1.7 }}>
           服务器密钥由管理员在官网「管理后台 - 模组管理」中生成，用于在线玩家上报与申报提醒功能。
         </div>
-        {user && user.level >= 1 && (
+        {user && hasPermission(user, 'admin.enter') && (
           <div style={{ marginTop: 16 }}>
             <a href="/admin#mod-servers" className="btn btn-primary btn-sm">前往模组管理</a>
           </div>

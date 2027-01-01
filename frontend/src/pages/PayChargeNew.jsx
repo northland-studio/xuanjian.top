@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { hasPermission } from '../components/permissions/usePermissions';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -47,7 +48,7 @@ export default function PayChargeNew() {
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState(null);
 
-  const canCreate = !!user && (user.level >= 1 || user.email_verified);
+  const canCreate = !!user && (hasPermission(user, 'admin.enter') || user.email_verified);
 
   useEffect(() => {
     if (!requireLogin(navigate, '开缴费单需要先登录')) return;

@@ -16,10 +16,11 @@ import PackAdminPanel from '../components/PackAdminPanel';
 import SubmissionsAdminPanel from '../components/SubmissionsAdminPanel';
 import LiveAdminPanel from '../components/LiveAdminPanel';
 import GisAdminPanel from '../components/GisAdminPanel';
+import ContributionAdjustPanel from '../components/ContributionAdjustPanel';
 import { formatDate } from '../utils';
 import PermissionCenter from '../components/permissions/PermissionCenter';
 import UserPermissionTrace from '../components/permissions/UserPermissionTrace';
-import { canEnterAdmin, canSeeAdminTab } from '../components/permissions/usePermissions';
+import { canEnterAdmin, canSeeAdminTab, hasPermission, isAdmin, isSuperAdmin } from '../components/permissions/usePermissions';
 
 const TABS = [
   { key: 'dashboard', label: '数据看板' },
@@ -32,6 +33,7 @@ const TABS = [
   { key: 'claims', label: '申报审核' },
   { key: 'tasks', label: '任务管理' },
   { key: 'logs', label: '贡献点日志' },
+  { key: 'contrib', label: '贡献点调整' },
   { key: 'discipline', label: '处分管理' },
   { key: 'generations', label: '代系管理' },
   { key: 'grant', label: '头衔给予' },
@@ -62,7 +64,7 @@ const TAB_GROUPS = [
   { group: '成员', keys: ['users', 'discipline', 'generations', 'grant', 'team', 'permissions'] },
   { group: '内容', keys: ['posts', 'wiki', 'announcements', 'banners', 'packs', 'submissions', 'live'] },
   { group: '地图', keys: ['gis'] },
-  { group: '经济', keys: ['market', 'shop', 'logs', 'claims', 'tasks', 'verify', 'donation', 'conv', 'express', 'oauth'] },
+  { group: '经济', keys: ['market', 'shop', 'logs', 'contrib', 'claims', 'tasks', 'verify', 'donation', 'conv', 'express', 'oauth'] },
   { group: '接入', keys: ['paygate', 'paylink', 'pay', 'mod'] },
   { group: '智能', keys: ['rag'] },
   { group: '聊天', keys: ['bubbles', 'stickers'] }
@@ -119,7 +121,7 @@ export default function Admin() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  // 后台入口：Level >= 1 的基础管理员，或权限管理员（Level 2 / admin.permissions.manage）
+  // 后台入口：持有 admin.enter 权限（管理员 / 超管角色，或自定义角色授予）
   useEffect(() => {
     if (!user) { navigate('/login?redirect=/admin'); return; }
     if (!canEnterAdmin(user)) {
@@ -200,7 +202,7 @@ export default function Admin() {
 
           {tab === 'dashboard' && <Dashboard showToast={showToast} />}
           {tab === 'banners' && <BannerManager showToast={showToast} />}
-          {tab === 'users' && <UserManager showToast={showToast} isSuper={user.level >= 2} />}
+          {tab === 'users' && <UserManager showToast={showToast} isSuper={isSuperAdmin(user)} />}
           {tab === 'posts' && <PostManager showToast={showToast} />}
           {tab === 'wiki' && <WikiAdminPanel />}
           {tab === 'announcements' && <AnnouncementManager showToast={showToast} />}
@@ -208,6 +210,7 @@ export default function Admin() {
           {tab === 'claims' && <ClaimReview showToast={showToast} />}
           {tab === 'tasks' && <TaskManager showToast={showToast} />}
           {tab === 'logs' && <ContributionLogs showToast={showToast} />}
+          {tab === 'contrib' && <ContributionAdjustPanel showToast={showToast} />}
           {tab === 'discipline' && <DisciplineManager showToast={showToast} />}
           {tab === 'generations' && <GenerationManager showToast={showToast} />}
           {tab === 'grant' && <TitleGrantPanel />}
@@ -217,9 +220,9 @@ export default function Admin() {
           {tab === 'paylink' && <PayLinkManager showToast={showToast} />}
           {tab === 'pay' && <PayAdminPanel />}
           {tab === 'market' && <MarketAdminPanel />}
-        {tab === 'conv' && <ContributionConversionPanel showToast={showToast} isAdmin={user.level >= 1} />}
+        {tab === 'conv' && <ContributionConversionPanel showToast={showToast} isAdmin={isAdmin(user)} />}
         {tab === 'express' && <ExpressIndexAdmin showToast={showToast} />}
-        {tab === 'oauth' && <OAuthAdminPanel showToast={showToast} isAdmin={user.level >= 1} />}
+        {tab === 'oauth' && <OAuthAdminPanel showToast={showToast} isAdmin={isAdmin(user)} />}
           {tab === 'bubbles' && <BubbleManager showToast={showToast} />}
           {tab === 'stickers' && <StickerManager showToast={showToast} />}
           {tab === 'mod' && <ModServerManager showToast={showToast} />}
@@ -228,7 +231,7 @@ export default function Admin() {
           {tab === 'live' && <LiveAdminPanel showToast={showToast} />}
           {tab === 'gis' && <GisAdminPanel showToast={showToast} />}
           {tab === 'team' && <TeamAdmin showToast={showToast} />}
-          {tab === 'rag' && <RagAdminPanel showToast={showToast} isSuper={user.level >= 2} />}
+          {tab === 'rag' && <RagAdminPanel showToast={showToast} isSuper={isSuperAdmin(user)} />}
           {tab === 'permissions' && <PermissionCenter />}
         </div>
       </div>
@@ -406,7 +409,15 @@ function UserManager({ showToast, isSuper }) {
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [generations, setGenerations] = useState([]);
+  const [roles, setRoles] = useState([]);
   const [traceUserId, setTraceUserId] = useState(null);
+
+  // 角色下拉：/api/permissions/roles（只读权限 admin.permissions.view 即可）
+  useEffect(() => {
+    api.get('/api/permissions/roles?status=ACTIVE&limit=100')
+      .then(d => setRoles(Array.isArray(d.items) ? d.items : []))
+      .catch(() => setRoles([]));
+  }, []);
 
   const fetchUsers = (p, kw) => {
     setLoading(true);
@@ -427,14 +438,18 @@ function UserManager({ showToast, isSuper }) {
       .catch(() => {});
   }, []);
 
-  const setLevel = async (id, level) => {
-    if (!confirm(`确定将用户等级设为「${LEVEL_NAMES[level] || level}」？`)) return;
+  // 角色（单角色）：PUT /api/admin/users/:id/role { role_key }；传空表示清空角色
+  const setRole = async (id, roleKey) => {
+    const hit = roles.find(r => r.key === roleKey);
+    const label = hit ? hit.name : (roleKey || '清空角色（成员）');
+    if (!confirm(`确定将该用户的角色设为「${label}」？`)) { fetchUsers(page, search); return; }
     try {
-      await api.put(`/api/admin/users/${id}/level`, { level: parseInt(level) });
-      showToast('等级更新成功', 'success');
+      await api.put(`/api/admin/users/${id}/role`, { role_key: roleKey || null });
+      showToast('角色已更新（权限实时生效）', 'success');
       fetchUsers(page, search);
     } catch (e) {
       showToast(e.message || '操作失败', 'error');
+      fetchUsers(page, search);
     }
   };
 
@@ -478,7 +493,7 @@ function UserManager({ showToast, isSuper }) {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ fontWeight: 600 }}>{u.nickname || u.username}</span>
                 <span className="text-secondary ml-2" style={{ fontSize: 12 }}>@{u.username}</span>
-                <span className="badge ml-2" style={{ background: 'rgba(0,74,173,0.12)', color: 'var(--primary)', fontSize: 11 }}>{LEVEL_NAMES[u.level] || '成员'}</span>
+                <span className="badge ml-2" style={{ background: 'rgba(0,74,173,0.12)', color: 'var(--primary)', fontSize: 11 }}>{u.role_name || LEVEL_NAMES[u.level] || '成员'}</span>
                 {u.account_origin === 'external' && (
                   <span className="badge ml-2" style={{ background: 'rgba(255,145,0,0.15)', color: '#b26a00', fontSize: 11 }}>外会</span>
                 )}
@@ -498,11 +513,13 @@ function UserManager({ showToast, isSuper }) {
               {isSuper && (
                 <select
                   className="form-select"
-                  style={{ width: 120, padding: '6px 8px' }}
-                  value={u.level}
-                  onChange={e => setLevel(u.id, e.target.value)}
+                  style={{ width: 150, padding: '6px 8px' }}
+                  value={u.role_key || ''}
+                  title="用户角色（单角色：一个用户同一时间只属于一个角色）"
+                  onChange={e => setRole(u.id, e.target.value)}
                 >
-                  {Object.entries(LEVEL_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  <option value="">（无角色 · 成员）</option>
+                  {roles.map(r => <option key={r.id} value={r.key}>{r.name}</option>)}
                 </select>
               )}
               <select

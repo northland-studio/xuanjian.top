@@ -75,7 +75,11 @@ router.get('/registry', requireViewer, handle(async (req, res) => {
         ok: true,
         modules: perms.MODULES,
         permissions,
-        levelBase: perms.registry.LEVEL_BASE,
+        // 不再有 Level 基础权限：有效权限只来自用户所属角色；这里给出 4 个内置角色的模板供前端展示
+        roleTemplates: perms.ROLE_TEMPLATES.map(t => ({
+            key: t.key, name: t.name, scope: t.scope, module: t.module,
+            description: t.description, permissions: t.permissions
+        })),
         total: permissions.length,
         active: permissions.filter(p => p.status === 'ACTIVE').length
     });
@@ -188,10 +192,30 @@ router.get('/users/:id/roles', adminOrPermission(['admin.users.view']), handle(a
     res.json({ ok: true, roles: list });
 }));
 
-/** 覆盖式设置用户角色（双向成员管理的用户侧，逐条结果） */
+/**
+ * 覆盖式设置用户角色（单角色：一个用户同一时间只能属于一个角色）
+ * body 可传：{ role_id: 3 } / { role_key: 'admin' } / { role_ids: [3] }；传 null 或空数组表示清空角色
+ */
 router.put('/users/:id/roles', requireManager, handle(async (req, res) => {
-    const roleIds = req.body?.role_ids || req.body?.roleIds || req.body?.roles || [];
-    const out = await roles.setUserRoles(actorOf(req), req.params.id, roleIds, { ip: clientIp(req) });
+    let roleId = req.body?.role_id ?? req.body?.roleId ?? null;
+    const roleKey = req.body?.role_key || req.body?.roleKey || null;
+    if (roleId === null && !roleKey) {
+        const arr = req.body?.role_ids || req.body?.roleIds || req.body?.roles || [];
+        roleId = Array.isArray(arr) ? (arr[0] ?? null) : arr;
+    }
+    let desired = [];
+    if (roleKey) {
+        const role = await db.get('SELECT id FROM permission_roles WHERE key = ?', [String(roleKey)]);
+        if (!role) {
+            const e = new Error('角色不存在');
+            e.status = 404; e.code = 'ROLE_NOT_FOUND';
+            throw e;
+        }
+        desired = [role.id];
+    } else if (roleId) {
+        desired = [Number(roleId)];
+    }
+    const out = await roles.setUserRoles(actorOf(req), req.params.id, desired, { ip: clientIp(req) });
     res.json({ ok: true, message: `操作完成：成功 ${out.successCount}，失败 ${out.failCount}`, ...out });
 }));
 

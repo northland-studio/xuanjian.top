@@ -116,7 +116,8 @@ router.get('/profile', authMiddleware, async (req, res) => {
                 .catch(() => null)
         ]);
 
-        const entitled = isMember(user);
+        const entitled = await isMember(user);
+        const reason = entitled ? 'ok' : await memberReason(user);
         res.set('Cache-Control', 'no-store');
         res.json({
             ok: true,
@@ -133,8 +134,10 @@ router.get('/profile', authMiddleware, async (req, res) => {
                 created_at: user.created_at || null
             },
             member: {
-                is_member: entitled,
-                reason: memberReason(user)
+                // 成员资格已改为权限节点 member.access（由所属角色授予），不再下发 is_member 字段
+                permission: 'member.access',
+                granted: entitled,
+                reason
             },
             tasks: {
                 pending: Number(claims && claims.pending) || 0,

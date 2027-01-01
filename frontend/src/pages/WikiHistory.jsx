@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { hasPermission } from '../components/permissions/usePermissions';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -59,7 +60,7 @@ export default function WikiHistory() {
   const [compare, setCompare] = useState(null);   // 被比较的版本
   const [busy, setBusy] = useState(false);
 
-  const isAdmin = !!user && user.level >= 1;
+  const isAdmin = !!user && hasPermission(user, 'admin.enter');
 
   const load = async () => {
     setLoading(true);

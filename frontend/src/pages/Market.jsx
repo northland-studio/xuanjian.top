@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { hasPermission } from '../components/permissions/usePermissions';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -191,7 +192,7 @@ export default function Market() {
             <Link to="/market/map" className="btn btn-primary">店铺地图</Link>
             <Link to="/market/orders" className="btn btn-ghost" style={{ color: '#fff', borderColor: 'rgba(255,255,255,0.4)' }}>我的订单</Link>
             <Link to="/market/merchant" className="btn btn-ghost" style={{ color: '#fff', borderColor: 'rgba(255,255,255,0.4)' }}>商家后台</Link>
-            {user?.level >= 1 && (
+            {hasPermission(user, 'admin.enter') && (
               <Link to="/admin#market" className="btn btn-ghost" style={{ color: '#fff', borderColor: 'rgba(255,255,255,0.4)' }}>管理后台</Link>
             )}
           </div>
@@ -235,7 +236,7 @@ export default function Market() {
         <Link to="/market/map"><IconMap size={17} />店铺地图</Link>
         <Link to="/market/orders"><IconReceipt size={17} />我的订单</Link>
         <Link to="/market/merchant"><IconStore size={17} />商家后台</Link>
-        {user?.level >= 1
+        {hasPermission(user, 'admin.enter')
           ? <Link to="/admin#market"><IconShield size={17} />管理后台</Link>
           : <Link to="/market/map"><IconPin size={17} />找店铺</Link>}
       </div>

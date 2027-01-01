@@ -16,7 +16,7 @@ const REASON_LABEL = {
   role_disabled: '角色已禁用，不参与权限计算',
   role_archived: '角色已归档，不参与权限计算',
   permission_disabled: '权限定义已停用，不参与权限计算',
-  no_grant: '没有任何 Level 基础权限或 ACTIVE 角色授予该权限',
+  no_grant: '该用户所属角色未授予该权限',
   unknown_permission: '权限未在代码注册表中注册'
 };
 
@@ -102,7 +102,7 @@ export default function UserPermissionTrace({ userId, onClose, showToast }) {
                     <span className="text-secondary" style={{ marginLeft: 8, fontSize: 12 }}>@{trace.user.username} · ID {trace.user.id}</span>
                   </div>
                   <div className="perm-row">
-                    <span className="perm-tag">Level {trace.user.level} · {trace.user.levelLabel}</span>
+                    <span className="perm-tag">{trace.level.label}</span>
                     {trace.user.frozen && <span className="perm-tag disabled">已冻结</span>}
                     <span className={`perm-tag ${trace.economy.access ? 'active' : 'archived'}`}>
                       经济资格：{trace.economy.access ? '有' : '无'}
@@ -110,7 +110,7 @@ export default function UserPermissionTrace({ userId, onClose, showToast }) {
                   </div>
                 </div>
                 <div className="perm-role-meta" style={{ marginTop: 6 }}>
-                  <span>Level 基础权限：{trace.level.basePermissions[0] === '*' ? '全部权限' : `${trace.level.basePermissions.length} 项（${trace.level.label}）`}</span>
+                  <span>权限来源：角色（Level 基础权限已取消）</span>
                   <span>有效权限总数：{trace.summary.effectivePermissionCount}</span>
                   <span>角色：{trace.summary.roleCount}（生效 {trace.summary.activeRoleCount}）</span>
                 </div>
@@ -178,13 +178,23 @@ export default function UserPermissionTrace({ userId, onClose, showToast }) {
                 <div className="adm-card" style={{ padding: 12 }}>
                   <div className="adm-card-title" style={{ fontSize: 13 }}>分配 / 移除角色（用户侧）</div>
                   <div className="perm-role-list" style={{ maxHeight: 260 }}>
+                    <label className="perm-check">
+                      <input
+                        type="radio"
+                        name={`user-role-${userId}`}
+                        checked={roleIds.length === 0}
+                        onChange={() => setRoleIds([])}
+                      />
+                      <span>（不分配角色 · 视为普通成员）</span>
+                    </label>
                     {roles.map(r => (
                       <label key={r.id} className={`perm-check ${r.status !== 'ACTIVE' ? 'disabled' : ''}`}>
                         <input
-                          type="checkbox"
+                          type="radio"
+                          name={`user-role-${userId}`}
                           checked={roleIds.includes(r.id)}
                           disabled={r.status !== 'ACTIVE'}
-                          onChange={() => setRoleIds(prev => prev.includes(r.id) ? prev.filter(x => x !== r.id) : [...prev, r.id])}
+                          onChange={() => setRoleIds([r.id])}
                         />
                         <span>
                           {r.name}
@@ -199,7 +209,7 @@ export default function UserPermissionTrace({ userId, onClose, showToast }) {
                     <button className="btn btn-primary btn-sm" disabled={savingRoles} onClick={saveRoles}>
                       {savingRoles ? '保存中…' : '保存角色配置'}
                     </button>
-                    <span className="adm-hint">只做角色分配；不存在单用户直接授权。</span>
+                    <span className="adm-hint">单角色模型：一个用户同一时间只属于一个角色；不存在单用户直接授权。</span>
                   </div>
                   {roleResults && (
                     <div className="perm-result-list">

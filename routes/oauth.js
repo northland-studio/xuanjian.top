@@ -27,7 +27,7 @@ const crypto = require('crypto');
 const logger = require('../lib/logger');
 const db = require('../database');
 const oauth = require('../lib/oauth');
-const { isMember } = require('../lib/member');
+const { isMember, memberReason } = require('../lib/member');
 const { authMiddleware, adminMiddleware } = require('../middleware/auth');
 
 const router = express.Router();
@@ -285,7 +285,7 @@ router.get('/verify', async (req, res) => {
                 level: user.level,
                 title: user.title_name || null,
                 contribution: user.contribution,
-                is_member: isMember(user),
+                permissions: (await isMember(user)) ? ['member.access'] : [],
                 game_id: user.game_id || null
             }
         });
@@ -311,7 +311,7 @@ router.get('/userinfo', async (req, res) => {
             payload.email_verified = Boolean(user.email_verified);
         }
         if (scopes.includes('read:member')) {
-            payload.is_member = isMember(user);
+            payload.permissions = (await isMember(user)) ? ['member.access'] : [];
             payload.game_id = user.game_id || null;
         }
         res.json({ scope: decoded.scope || '', client_id: decoded.client_id || null, user: payload });
@@ -332,16 +332,18 @@ router.get('/member', async (req, res) => {
         const user = await loadUserForOauth(decoded.userId);
         if (!user) return res.status(404).json({ ok: false, error: 'user_not_found' });
 
-        const member = isMember(user);
+        const member = await isMember(user);
+        const reason = member ? 'ok' : await memberReason(user);
         res.json({
             ok: true,
-            is_member: member,
+            permission: 'member.access',
+            granted: member,
             user_id: user.id,
             nickname: user.nickname || user.username,
             level: user.level,
             game_id: user.game_id || null,
             is_frozen: Boolean(user.is_frozen),
-            reason: member ? 'ok' : (user.is_frozen ? 'frozen' : (!user.game_id ? 'no_game_id' : 'not_member')),
+            reason,
             checked_at: new Date().toISOString()
         });
     } catch {
