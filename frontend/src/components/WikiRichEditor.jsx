@@ -100,7 +100,6 @@ export default function WikiRichEditor({ value, onChange, placeholder = '开始�
   const { showToast } = useToast();
   const [linkPopup, setLinkPopup] = useState(null);   // { top, left, query, items }
   const [memberPopup, setMemberPopup] = useState(null);
-  const [placePicker, setPlacePicker] = useState(null);   // { q, items, loading, error }
   const fileRef = useRef(null);
   const wrapRef = useRef(null);
   const uploadingRef = useRef(false);
@@ -245,29 +244,35 @@ export default function WikiRichEditor({ value, onChange, placeholder = '开始�
     }
   };
 
-  /* ---------- 地点卡片 {{place:id}}（数据来自 GIS 已发布地点） ---------- */
-  const placeTimer = useRef(null);
-  const searchPlaces = (q) => {
-    const kw = String(q || '').trim();
-    if (placeTimer.current) clearTimeout(placeTimer.current);
-    setPlacePicker(p => (p ? { ...p, q, items: [], loading: false, error: '' } : p));
-    if (!kw || /^\d+$/.test(kw)) return;
-    setPlacePicker(p => (p ? { ...p, loading: true } : p));
-    placeTimer.current = setTimeout(async () => {
-      try {
-        const d = await api.get(`/api/gis/search?q=${encodeURIComponent(kw)}&category=marker&limit=8`);
-        setPlacePicker(p => (p && p.q === kw ? { ...p, items: d.items || [], loading: false } : p));
-      } catch (e) {
-        setPlacePicker(p => (p ? { ...p, items: [], loading: false, error: e.message || '搜索失败' } : p));
-      }
-    }, 280);
-  };
-
+  /* ---------- 地点卡片 {{place:id}}（数据来自 GIS 已发布地点，流程同成员/代系卡片） ---------- */
   const insertPlace = (id) => {
     if (!editor || !id) return;
     editor.chain().focus().insertContent(`{{place:${Number(id)}}}`).run();
-    setPlacePicker(null);
     showToast('已插入地点卡片', 'success');
+  };
+
+  const openPlacePicker = async () => {
+    if (!editor) return;
+    const input = window.prompt('输入地点名称关键词 / 地点 ID（直接输入数字 ID 可跳过搜索；留空列出最近发布的 GIS 地点）');
+    if (input === null) return;
+    const kw = input.trim();
+    if (/^\d+$/.test(kw)) { insertPlace(kw); return; }
+    try {
+      const d = await api.get(`/api/gis/search?category=marker&limit=12${kw ? `&q=${encodeURIComponent(kw)}` : ''}`);
+      const list = (d.items || []).filter(it => it && it.type === 'marker' && it.id);
+      if (!list.length) return showToast(kw ? `没找到匹配「${kw}」的已发布地点` : '还没有已发布的 GIS 地点', 'error');
+      const picked = list.length === 1 ? list[0] : (() => {
+        const idx = window.prompt(`匹配到 ${list.length} 个已发布地点，输入序号：\n` + list.map((p, i) => {
+          const pt = p.point || {};
+          return `${i + 1}. ${p.name || '未命名'}（#${p.id} · X ${Math.round(pt.x || 0)} Z ${Math.round(pt.z || 0)}）`;
+        }).join('\n'), '1');
+        return list[(Number(idx) || 1) - 1];
+      })();
+      if (!picked) return;
+      insertPlace(picked.id);
+    } catch (e) {
+      showToast(e.message || '插入地点失败', 'error');
+    }
   };
 
   const insertTable = () => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
@@ -326,7 +331,7 @@ export default function WikiRichEditor({ value, onChange, placeholder = '开始�
         {btn('图注', '插入图注（说明文字）', () => editor.chain().focus().insertContent('<p class="wiki-caption">图注：</p>').run())}
         {btn(<IconMember />, '插入成员卡片 {{member:id}}', openMemberPicker)}
         {btn(<IconGeneration />, '插入代系卡片 {{generation:名称}}', insertGeneration)}
-        {btn(<IconPlace />, '插入地点卡片 {{place:地点ID}}（GIS 已发布地点）', () => setPlacePicker({ q: '', items: [], loading: false, error: '' }))}
+        {btn(<IconPlace />, '插入地点卡片 {{place:地点ID}}（GIS 已发布地点）', openPlacePicker)}
         {sep('s4')}
         {btn('—', '分割线', () => editor.chain().focus().setHorizontalRule().run(), false)}
         {btn(<IconUndo />, '撤销', () => editor.chain().focus().undo().run())}
@@ -341,39 +346,6 @@ export default function WikiRichEditor({ value, onChange, placeholder = '开始�
         hidden
         onChange={e => { uploadAndInsert(Array.from(e.target.files || [])); e.target.value = ''; }}
       />
-
-      {placePicker && (
-        <div className="wiki-place-picker">
-          <div className="wpp-head">
-            <span>插入地点卡片</span>
-            <button type="button" className="wpp-close" onMouseDown={e => { e.preventDefault(); setPlacePicker(null); }}>关闭</button>
-          </div>
-          <input
-            className="wpp-input"
-            autoFocus
-            value={placePicker.q}
-            onChange={e => searchPlaces(e.target.value)}
-            placeholder="搜索 GIS 已发布地点名称，或直接输入地点 ID"
-          />
-          {/^\d+$/.test(placePicker.q.trim()) && (
-            <div className="wpp-item" onMouseDown={e => { e.preventDefault(); insertPlace(placePicker.q.trim()); }}>
-              <b>使用地点 ID {placePicker.q.trim()}</b>
-              <i>{'{{place:' + placePicker.q.trim() + '}}'}</i>
-            </div>
-          )}
-          {placePicker.loading && <div className="wpp-tip">搜索中…</div>}
-          {placePicker.error && <div className="wpp-tip wpp-err">{placePicker.error}</div>}
-          {!placePicker.loading && !placePicker.error && placePicker.q.trim() && !/^\d+$/.test(placePicker.q.trim()) && placePicker.items.length === 0 && (
-            <div className="wpp-tip">没有找到匹配的已发布地点</div>
-          )}
-          {placePicker.items.map(it => (
-            <div key={it.id} className="wpp-item" onMouseDown={e => { e.preventDefault(); insertPlace(it.id); }}>
-              <b>{it.name}</b>
-              <i>#{it.id} · X {Math.round((it.point && it.point.x) || 0)} · Z {Math.round((it.point && it.point.z) || 0)}</i>
-            </div>
-          ))}
-        </div>
-      )}
 
       {linkPopup && linkPopup.items.length > 0 && (
         <div className="wiki-link-popup" style={{ top: linkPopup.top, left: linkPopup.left }}>

@@ -309,7 +309,9 @@ router.get('/objects/:type/:id', optionalAuth, wrap(async (req, res) => {
         const canReview = req.userId ? await hasPermission(req, PERMISSIONS.review) : false;
         if (!canReview) throw errors.notFound('该对象尚未发布');
     }
-    res.json({ ok: true, object: published || working, published: !!published, working });
+    const obj = published || working;
+    const wiki = obj && obj.wikiPageId ? await objects.wikiPageInfo(obj.wikiPageId) : null;
+    res.json({ ok: true, object: obj, published: !!published, working, wiki });
 }));
 
 /** 版本历史 */
@@ -370,12 +372,13 @@ router.delete('/objects/:type/:id', requirePermission(PERMISSIONS.admin), wrap(a
     res.json({ ok: true, object });
 }));
 
-/** Wiki 关联（只存 wikiPageId，不复制正文；传 null 解除） */
+/** Wiki 关联（只存 wikiPageId，不复制正文；可传页面 ID / slug / 页面链接；传 null 解除） */
 router.post('/objects/:type/:id/wiki', requireTypePermission, wrap(async (req, res) => {
+    const ref = req.body.wikiPageId !== undefined ? req.body.wikiPageId
+        : (req.body.wikiPageSlug !== undefined ? req.body.wikiPageSlug : null);
     const object = await objects.setWiki(
-        String(req.params.type), geo.parseId(req.params.id, 'id'),
-        req.body.wikiPageId === undefined ? null : req.body.wikiPageId, ctxOf(req));
-    res.json({ ok: true, object });
+        String(req.params.type), geo.parseId(req.params.id, 'id'), ref, ctxOf(req));
+    res.json({ ok: true, object, wiki: object.wikiPageId ? await objects.wikiPageInfo(object.wikiPageId) : null });
 }));
 
 /** 待审队列 */
@@ -390,9 +393,11 @@ router.get('/review/queue', requirePermission(PERMISSIONS.review), wrap(async (r
     res.json({ ok: true, ...data });
 }));
 
-/** Wiki 反链：某 Wiki 页面关联的 GIS 对象 */
+/** Wiki 反链：某 Wiki 页面关联的 GIS 对象（页面 ID 或 slug 均可） */
 router.get('/wiki/:wikiPageId/objects', optionalAuth, wrap(async (req, res) => {
-    const items = await objects.objectsByWiki(geo.parseId(req.params.wikiPageId, 'wikiPageId'));
+    const ref = String(req.params.wikiPageId);
+    const wikiId = /^\d+$/.test(ref) ? geo.parseId(ref, 'wikiPageId') : await objects.resolveWikiRef(ref);
+    const items = await objects.objectsByWiki(wikiId);
     res.json({ ok: true, items, total: items.length });
 }));
 
@@ -447,6 +452,14 @@ router.get('/terrain/contours', wrap(async (req, res) => {
         worldId: geo.parseId(req.query.worldId, 'worldId'),
         dimension: req.query.dimension, bbox: req.query.bbox,
         interval: req.query.interval, zoom: req.query.zoom
+    });
+    res.json({ ok: true, ...data });
+}));
+
+router.get('/terrain/missing', wrap(async (req, res) => {
+    const data = await terrain.missingRectsData({
+        worldId: geo.parseId(req.query.worldId, 'worldId'),
+        dimension: req.query.dimension, bbox: req.query.bbox
     });
     res.json({ ok: true, ...data });
 }));

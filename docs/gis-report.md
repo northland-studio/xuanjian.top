@@ -314,6 +314,7 @@ cd /var/www/xuanjian-guild && rm -rf frontend/dist frontend/dist-ssr frontend/pr
   - `GET /terrain/height` → `{height:null, sampled:false, missing:true, dataUnavailable:true}`；
   - `GET /terrain/grid`/`hillshade` → 缺失格为 `null`（不是 0）；
   - `GET /terrain/contours` → `data.available:false`（整块无数据）或 `data.missingRects` 列出无数据矩形，前端以红色虚线框画出「无数据区」；
+- 2027-01-02 修复：「无数据区」改为独立图层/独立请求 `GET /terrain/missing?worldId&dimension&bbox&zoom=`（300ms 防抖，与等高线/山体阴影解耦，开关不再互相牵连）；世界/维度切换时清空等高线/山体阴影/无数据缓存（避免上一个世界的数据残留在新视图）；「视图 → 显示/隐藏全部图层」只统计当前可用图层（无方块数据的维度不参与判定）；
   - `GET /terrain/stats` → `hasData:false, count:0, mean:null, coverage:0`；
   - 前端默认**关闭**「标记无数据区」图层时也不会把空白当平地——等高线本身只在有数据处生成；打开图层即可看到无数据范围。
 - 测试用例专门断言了「未采集区域 `hasData=false`/`mean=null`/`heights 全 null`/`missingRects` 非空」。

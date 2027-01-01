@@ -397,6 +397,7 @@
 | `GET` | `/api/gis/search` | 公开 | — |
 | `GET` | `/api/gis/servers` | 公开 | — |
 | `GET` | `/api/gis/terrain/contours` | 公开 | — |
+| `GET` | `/api/gis/terrain/missing` | 公开 | — |
 | `GET` | `/api/gis/terrain/coverage` | 公开 | — |
 | `GET` | `/api/gis/terrain/distribution` | 公开 | — |
 | `GET` | `/api/gis/terrain/grid` | 公开 | — |
@@ -978,6 +979,7 @@
 | `GET` | `/api/wiki/:slug/history` | 登录可选 | — |
 | `GET` | `/api/wiki/:slug/history/:revisionId` | 登录可选 | — |
 | `GET` | `/api/wiki/:slug/related` | 登录可选 | — |
+| `GET` | `/api/wiki/resolve` | 登录可选 | — |
 | `GET` | `/api/wiki/admin/pages` | 公开 | — |
 | `GET` | `/api/wiki/admin/revisions` | 公开 | — |
 | `GET` | `/api/wiki/card/:slug.png` | 公开 | GET /api/wiki/card/:slug.png / 公开只读（内容本就是已发布的公开词条，QQ 取图不带请求头，与 #help 卡片一致）。 / 只出已发布页；按 slug+updated_at 内存缓存；1 分钟 60 次限流。 |

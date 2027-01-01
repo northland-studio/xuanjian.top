@@ -251,7 +251,8 @@ node scripts/seed-wiki.js --no-images   # 跳过图片上传（图片位置留�
 ## 十二、正文嵌入地点卡片（短代码 `{{place:id}}`）
 
 - 写法：`{{place:12}}`（等同 `marker:12`）、`{{place:road:8}}`、`{{place:district:3}}`，可带别名 `{{place:12|主城北门}}`。
-- 编辑器：Wiki 富文本工具栏「插入地点」按钮打开弹层，搜索已发布 GIS 地点（`GET /api/gis/search?category=marker&q=`），或输入数字 ID 直接使用；选择后插入短代码。
+- 编辑器：Wiki 富文本工具栏「插入地点」按钮，流程与「插入成员卡片 / 插入代系卡片」一致——`window.prompt` 输入地点名称关键词或地点 ID（直接输入数字 ID 跳过搜索；留空列出最近已发布的 GIS 地点）→ 命中多个时输入序号选择 → 插入 `{{place:id}}` 短代码。数据来自 `GET /api/gis/search?category=marker&limit=12[&q=]`。
+- 与成员的 `{{member:账号ID}}`、代系的 `{{generation:名称}}` 同一套机制：正文只存短代码纯文本，保存时由 `sanitizeContent()` 放行，读取/预览/SSG 时由 `renderShortcodes()` 统一替换。
 - 渲染：`lib/wiki.js renderShortcodes()` 在读取时把短代码替换为 iMessage 风卡片（`.wiki-place-card`）——地点名/别名、世界 · 维度 · 类别、坐标或范围，以及「在 GIS 中查看」链接（`/gis/?object=type:id`，点击后 GIS 地图自动定位该对象）。
 - 未发布/不存在的对象降级为灰色提示卡（`.wiki-place-missing`），不影响正文其他内容。
 - 处理顺序：保存时存短代码原文（纯文本，天然安全）；读取/预览/SSG 时先 `sanitizeContent()` 再 `renderContent()`（含短代码替换），生成的卡片 HTML 不经过白名单过滤，无需放宽 `ALLOWED_ATTRS`。

@@ -286,9 +286,10 @@ bbox 面积上限 16,000,000 方块²（约 4000×4000）；超出返回 `bbox_t
 | `POST /api/gis/objects/:type/:id/reject` | `gis.object.review` | REVIEW → REJECTED（带 note） |
 | `POST /api/gis/objects/:type/:id/rollback` | `gis.object.review` | 回滚到指定历史版本，生成新版本 N+1 |
 | `DELETE /api/gis/objects/:type/:id` | `gis.admin` | 软删除（ARCHIVED + 客户端 tombstone） |
-| `POST /api/gis/objects/:type/:id/wiki` | 编辑权限 | 关联/解除 Wiki 页面（`wikiPageId` 可 null，只存 ID 不复制正文） |
+| `POST /api/gis/objects/:type/:id/wiki` | 编辑权限 | 关联/解除 Wiki 页面：`wikiPageId` 可为 **页面 slug / 页面 ID / 页面链接**（如 `spawn-town`、`/wiki/spawn-town`、`249`）或 null；后端 `resolveWikiRef()` 统一解析成 `wiki_pages.id` 存储（不复制正文）。找不到页面返回 400 `wikiPageId` 字段错误 |
 | `GET /api/gis/review/queue` | `gis.object.review` | 待审列表 |
-| `GET /api/gis/wiki/:wikiPageId/objects` | 公开 | Wiki 页面反向关联的 GIS 对象 |
+| `GET /api/gis/wiki/:wikiPageId/objects` | 公开 | Wiki 页面反向关联的 GIS 对象（路径参数同样接受 slug 或数字 ID） |
+| `GET /api/wiki/resolve?ref=<slug\|id\|/wiki/slug>` | 公开 | 把任意 Wiki 页面引用解析为 `{page:{id,slug,title,status,url}}`；未发布页面仅管理员可见，否则 404 |
 
 Marker 分类（9 类，枚举固定）：`public_building`（公共建筑）、`housing`（住宅）、`shop`（商铺）、
 `industry`（工业）、`agriculture`（农业）、`transport`（交通）、`entertainment`（娱乐）、
@@ -305,6 +306,7 @@ Marker 不存图片；详情/图片放 Wiki，通过 `wikiPageId` 关联。
 |---|---|
 | `GET /api/gis/terrain/height?worldId&dimension&x&z` | 单点高程：`{height: 68.0, sampled: true}`；无数据 `{height: null, sampled: false, missing: true, chunkX, chunkZ}` |
 | `GET /api/gis/terrain/contours?worldId&dimension&bbox&interval=5\|10\|20\|50\|100&zoom=` | 等高线（真实高程，marching squares）。`{interval, lines:[{level, coordinates:[[x,z],...]}], data:{available, coverage, missingRects:[[minX,minZ,maxX,maxZ]], generatedAt}, cached}`。缩放级别影响抽样步长（`zoom ≤ 3` 时自动放大步长/抬高等距） |
+| `GET /api/gis/terrain/missing?worldId&dimension&bbox&zoom=` | 「无数据区」图层专用：只按区块有数据与否返回 `{worldId,dimension,bbox,missingRects:[[minX,minZ,maxX,maxZ]],coverage,truncated}`，与等高线/山体阴影解耦（前端 300ms 防抖，最多 400 个矩形，`truncated` 表示截断）。无任何区块数据时直接返回整框 |
 | `GET /api/gis/terrain/grid?worldId&dimension&bbox&resolution=` | 采样网格 `{width,height,step,heights:[int16...],missing:[0\|1...],origin:{x,z}}`（`-32768` 表示无数据），供前端本地画等高线/山体阴影 |
 | `GET /api/gis/terrain/slope?worldId&dimension&bbox&resolution=` | 坡度 `{degree:[[...]], min,max,mean, missing}` |
 | `GET /api/gis/terrain/profile?worldId&dimension&points=[[x,z],...]&samples=100` | 剖面 `{length, samples:[{x,z,distance,height\|null,hasData}], missingRanges:[[d0,d1]]}` |

@@ -207,6 +207,30 @@ router.get('/id/:id', authMiddleware, async (req, res) => {
     }
 });
 
+/** 解析页面引用（数字 ID / slug / 页面链接）→ 基础信息（GIS 关联输入框用） */
+router.get('/resolve', optionalAuthMiddleware, async (req, res) => {
+    try {
+        const ref = String(req.query.ref || '').trim();
+        if (!ref) return res.status(400).json({ ok: false, error: '缺少 ref 参数' });
+        let s = ref.replace(/^https?:\/\/[^/]+/i, '');
+        const m = s.match(/\/wiki\/(?:id\/)?([^/?#]+)/);
+        if (m) { try { s = decodeURIComponent(m[1]); } catch (e) { s = m[1]; } }
+        s = s.trim();
+        let row = null;
+        if (/^\d+$/.test(s)) row = await wiki.getPageById(Number(s));
+        if (!row) row = await wiki.getPageBySlug(s, { includeUnpublished: true });
+        if (!row || (row.status !== 'published' && !(await isAdmin(req)))) {
+            return res.status(404).json({ ok: false, error: `没有找到 Wiki 页面「${s}」` });
+        }
+        res.json({
+            ok: true,
+            page: { id: Number(row.id), slug: row.slug, title: row.title, status: row.status, url: `/wiki/${row.slug}` }
+        });
+    } catch (e) {
+        fail(res, e, '解析 Wiki 页面失败');
+    }
+});
+
 /** 分类详情（分类页） */
 router.get('/categories/:slug', optionalAuthMiddleware, async (req, res) => {
     try {

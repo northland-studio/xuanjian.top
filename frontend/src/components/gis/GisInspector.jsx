@@ -49,13 +49,14 @@ function initialForm(object) {
 }
 
 export default function GisInspector({
-    object, geometryDraft, categories = [], districts = [], canEdit = false, canReview = false, canAdmin = false,
+    object, wikiInfo = null, geometryDraft, categories = [], districts = [], canEdit = false, canReview = false, canAdmin = false,
     busy = false, versions = [], onSave, onAction, onWiki, onClose, onFocus, onToggleVertexEdit,
     vertexEdit = false, onLoadVersion, onRollback, onGeometryReset
 }) {
     const objectKey = object ? `${object.type}:${object.id}:${object.revision}` : 'none';
     const [formState, setForm] = useState(() => initialForm(object));
-    const [wikiId, setWikiId] = useState(object && object.wikiPageId ? String(object.wikiPageId) : '');
+    // null = 跟随已保存的关联（优先显示 slug）；用户输入后为字符串（slug / ID / 页面链接）
+    const [wikiInput, setWikiInput] = useState(null);
     const [showVersions, setShowVersions] = useState(false);
     const [formKey, setFormKey] = useState(objectKey);
 
@@ -63,8 +64,12 @@ export default function GisInspector({
     if (formKey !== objectKey) {
         setFormKey(objectKey);
         setForm(initialForm(object));
-        setWikiId(object && object.wikiPageId ? String(object.wikiPageId) : '');
+        setWikiInput(null);
     }
+    const savedWikiRef = object && object.wikiPageId
+        ? (wikiInfo && wikiInfo.slug ? wikiInfo.slug : String(object.wikiPageId))
+        : '';
+    const wikiValue = wikiInput !== null ? wikiInput : savedWikiRef;
     // 兜底：无论处于哪个渲染阶段，form 都可用
     const form = (formKey === objectKey ? formState : initialForm(object)) || {};
 
@@ -114,7 +119,7 @@ export default function GisInspector({
     const readOnly = !canEdit;
 
     const handleSave = () => {
-        const payload = { revision: object.revision, name: form.name, description: form.description, wikiPageId: form.wikiPageId === '' ? null : Number(form.wikiPageId) };
+        const payload = { revision: object.revision, name: form.name, description: form.description, wikiPageId: wikiValue.trim() || null };
         if (object.type === 'marker') {
             payload.category = form.category;
             payload.point = { x: Number(form.x), y: Number(form.y), z: Number(form.z) };
@@ -241,11 +246,20 @@ export default function GisInspector({
                 </div>
 
                 <div className="form-group">
-                    <label className="form-label">关联 Wiki 页面 ID（可空，只存 ID 不复制正文）</label>
+                    <label className="form-label">关联 Wiki 页面（页面 slug / ID / 页面链接，可空）</label>
                     <div className="gis-inline">
-                        <input className="form-input" type="number" min="1" value={wikiId} disabled={readOnly} onChange={(e) => { setWikiId(e.target.value); set('wikiPageId', e.target.value); }} placeholder="例如 123" />
-                        {object.wikiPageId && <a className="btn btn-secondary btn-sm" href={`/wiki/id/${object.wikiPageId}`} target="_blank" rel="noreferrer">打开 Wiki</a>}
+                        <input className="form-input" type="text" value={wikiValue} disabled={readOnly}
+                            onChange={(e) => setWikiInput(e.target.value)}
+                            placeholder="例如 spawn-town 或 /wiki/spawn-town" />
+                        {object.wikiPageId && (
+                            wikiInfo && wikiInfo.slug
+                                ? <a className="btn btn-secondary btn-sm" href={wikiInfo.url || `/wiki/${wikiInfo.slug}`} target="_blank" rel="noreferrer">打开 Wiki</a>
+                                : <span className="gis-dim">已关联 Wiki #{object.wikiPageId}</span>
+                        )}
                     </div>
+                    {object.wikiPageId && wikiInfo && wikiInfo.title && (
+                        <div className="gis-hint">已关联：{wikiInfo.title}（{wikiInfo.slug}）{wikiInfo.status && wikiInfo.status !== 'published' ? ' · 未发布' : ''}</div>
+                    )}
                 </div>
 
                 {object.type !== 'marker' && canEdit && (
@@ -269,7 +283,7 @@ export default function GisInspector({
                         <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => onAction('reject')}>驳回</button>
                     </>
                 )}
-                {canEdit && <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => onWiki(wikiId === '' ? null : Number(wikiId))}>更新 Wiki 关联</button>}
+                {canEdit && <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => onWiki(wikiValue.trim() === '' ? null : wikiValue.trim())}>更新 Wiki 关联</button>}
                 {canAdmin && <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => onAction('archive')}>归档删除</button>}
                 <button className="btn btn-ghost btn-sm" onClick={() => setShowVersions((v) => !v)}>{showVersions ? '收起版本' : `版本历史${versions.length ? `（${versions.length}）` : ''}`}</button>
             </div>

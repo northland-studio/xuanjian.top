@@ -136,6 +136,7 @@ export default function Gis() {
 
     const [selected, setSelected] = useState(null);       // 当前选中（published）
     const [detail, setDetail] = useState(null);           // 详情 {object, published, working}
+    const [selectedWiki, setSelectedWiki] = useState(null); // 当前对象关联的 Wiki 页面 {id, slug, title}
     const [geometryDraft, setGeometryDraft] = useState(null);
     const [vertexEdit, setVertexEdit] = useState(false);
     const [versions, setVersions] = useState([]);
@@ -406,9 +407,12 @@ export default function Gis() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [layers.market, currentWorld && currentWorld.serverKey, dimension, bboxStr]);
 
-    /* ---------------- 等高线 / 山体阴影 ---------------- */
+    /* ---------------- 等高线 / 无数据区 / 山体阴影 ---------------- */
+    // 切换世界/维度时立刻清空上一份地形数据，避免旧图层残留一帧
+    useEffect(() => { setContours(null); setHillshade(null); setMissingRects(null); }, [worldId, dimension]);
+
     useEffect(() => {
-        if (!terrain.contour || !worldId || !bbox) { setContours(null); setMissingRects(null); return undefined; }
+        if (!terrain.contour || !worldId || !bbox) { setContours(null); return undefined; }
         let alive = true;
         const timer = setTimeout(async () => {
             try {
@@ -418,7 +422,6 @@ export default function Gis() {
                 const d = await api.get(`/api/gis/terrain/contours?${qs}`);
                 if (!alive) return;
                 setContours(d);
-                setMissingRects(d && d.data ? d.data.missingRects || [] : []);
             } catch (e) {
                 if (alive) showToast(e.message || '等高线计算失败', 'error');
             }
@@ -426,6 +429,24 @@ export default function Gis() {
         return () => { alive = false; clearTimeout(timer); };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [terrain.contour, terrain.interval, worldId, dimension, terrainBboxStr, zoom]);
+
+    // 「无数据区」独立取数：不再依赖等高线开关（等高线关闭时也能显示缺失区块）
+    useEffect(() => {
+        if (!terrain.missing || !worldId || !bbox) { setMissingRects(null); return undefined; }
+        let alive = true;
+        const timer = setTimeout(async () => {
+            try {
+                const qs = new URLSearchParams({ worldId, dimension, bbox: terrainBboxStr, zoom: String(zoom) });
+                const d = await api.get(`/api/gis/terrain/missing?${qs}`);
+                if (!alive) return;
+                setMissingRects(Array.isArray(d.missingRects) ? d.missingRects : []);
+            } catch (e) {
+                if (alive) setMissingRects(null);
+            }
+        }, 300);
+        return () => { alive = false; clearTimeout(timer); };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [terrain.missing, worldId, dimension, terrainBboxStr, zoom]);
 
     useEffect(() => {
         if (!terrain.hillshade || !worldId || !bbox) { setHillshade(null); return undefined; }
@@ -450,6 +471,7 @@ export default function Gis() {
             const target = d.working && d.working.status !== 'ARCHIVED' && can.access ? d.working : d.object;
             setSelected(target);
             setDetail(d);
+            setSelectedWiki(d.wiki || null);
             setGeometryDraft(null);
             setVertexEdit(false);
             setPanel('attr');
@@ -515,7 +537,7 @@ export default function Gis() {
         try {
             const payload = {
                 worldId, dimension, name: newForm.name.trim(), description: newForm.description,
-                wikiPageId: newForm.wikiPageId === '' ? null : Number(newForm.wikiPageId)
+                wikiPageId: String(newForm.wikiPageId || '').trim() || null
             };
             if (creating.type === 'marker') {
                 payload.category = newForm.category;
@@ -563,6 +585,7 @@ export default function Gis() {
             const target = (d.working && d.working.status !== 'ARCHIVED' && can.access) ? d.working : d.object;
             setSelected(target);
             setDetail(d);
+            setSelectedWiki(d.wiki || null);
             setLocalObjects((prev) => {
                 if (!d.working || d.working.status === 'ARCHIVED') return prev;
                 return [...prev.filter((o) => objectKey(o) !== objectKey(d.working)), d.working];
@@ -614,13 +637,14 @@ export default function Gis() {
         } finally { setBusy(false); }
     };
 
-    const saveWiki = async (wikiPageId) => {
+    const saveWiki = async (wikiRef) => {
         if (!selected || selected.type === 'market_place') return;
+        const ref = typeof wikiRef === 'string' ? wikiRef.trim() : wikiRef;
         setBusy(true);
         try {
-            await api.post(`/api/gis/objects/${selected.type}/${selected.id}/wiki`, { wikiPageId });
+            await api.post(`/api/gis/objects/${selected.type}/${selected.id}/wiki`, { wikiPageId: ref === '' ? null : ref });
             await refreshSelected(selected.type, selected.id);
-            showToast('Wiki 关联已更新', 'success');
+            showToast(ref ? 'Wiki 关联已更新' : '已解除 Wiki 关联', 'success');
         } catch (e) { showToast(e.message || 'Wiki 关联失败', 'error'); }
         finally { setBusy(false); }
     };
@@ -736,6 +760,8 @@ export default function Gis() {
     ];
     const layerOn = (k) => (k === 'contour' || k === 'hillshade' || k === 'missing' ? !!terrain[k] : !!layers[k]);
     const toggleAnyLayer = (k, v) => toggleLayer(k, v);
+    // 全部图层开关只统计当前可用的图层（无方块数据的维度不参与判定）
+    const availableLayerRows = LAYER_ROWS.filter((r) => !(r.key === 'blocks' && !blockAvailable));
 
     return (
         <div className="gwb" style={{ height: `calc(100dvh - ${navH}px)` }}>
@@ -856,9 +882,10 @@ export default function Gis() {
                             <div className="gwb-menu-sep" />
                             <button className="gwb-menu-item" onClick={() => {
                                 setMenu(null);
-                                const allOn = LAYER_ROWS.every((r) => layerOn(r.key));
-                                LAYER_ROWS.forEach((r) => toggleAnyLayer(r.key, !allOn));
-                            }}>{LAYER_ROWS.every((r) => layerOn(r.key)) ? '隐藏全部图层' : '显示全部图层'}</button>
+                                const rows = availableLayerRows;
+                                const allOn = rows.length > 0 && rows.every((r) => layerOn(r.key));
+                                rows.forEach((r) => toggleAnyLayer(r.key, !allOn));
+                            }}>{(availableLayerRows.length > 0 && availableLayerRows.every((r) => layerOn(r.key))) ? '隐藏全部图层' : '显示全部图层'}</button>
                             {can.admin && <button className="gwb-menu-item" onClick={() => { setMenu(null); navigate('/admin#gis'); }}>GIS 管理（在管理后台）</button>}
                         </div>
                     )}
@@ -1096,8 +1123,8 @@ export default function Gis() {
                                             <textarea className="gwb-input gwb-input-full" rows={3} value={newForm.description} onChange={(e) => setNewForm({ ...newForm, description: e.target.value })} />
                                         </div>
                                         <div className="gwb-field-block">
-                                            <label>关联 Wiki 页面 ID（可空）</label>
-                                            <input className="gwb-input gwb-input-full" type="number" value={newForm.wikiPageId} onChange={(e) => setNewForm({ ...newForm, wikiPageId: e.target.value })} />
+                                            <label>关联 Wiki 页面（页面 slug / ID / 页面链接，可空）</label>
+                                            <input className="gwb-input gwb-input-full" type="text" value={newForm.wikiPageId} placeholder="例如 spawn-town 或 /wiki/spawn-town" onChange={(e) => setNewForm({ ...newForm, wikiPageId: e.target.value })} />
                                         </div>
                                         <label className="gwb-check">
                                             <input type="checkbox" checked={!!newForm.submit} onChange={(e) => setNewForm({ ...newForm, submit: e.target.checked })} />
@@ -1109,6 +1136,7 @@ export default function Gis() {
                                 ) : (
                                     <GisInspector
                                         object={selected}
+                                        wikiInfo={selectedWiki}
                                         geometryDraft={geometryDraft}
                                         categories={config ? config.markerCategories : []}
                                         districts={districtOptions}
