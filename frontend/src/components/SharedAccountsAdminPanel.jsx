@@ -41,6 +41,7 @@ const SETTING_FIELDS = [
   { key: 'miss_grace_minutes', label: '签到宽限（分钟）', type: 'num', hint: '开始后多久未签到判爽约，默认 10' },
   { key: 'early_checkin_minutes', label: '可提前签到（分钟）', type: 'num', hint: '默认 5' },
   { key: 'remind_minutes', label: '开始前提醒（分钟）', type: 'num', hint: '预约开始前多少分钟发站内通知 + WebPush，默认 5；0 关闭' },
+  { key: 'end_remind_minutes', label: '即将下线提醒（分钟）', type: 'num', hint: '预约结束前多少分钟发「即将结束」通知，默认 5；0 关闭' },
   { key: 'waitlist_confirm_minutes', label: '候补确认时限（分钟）', type: 'num', hint: '默认 10' },
   { key: 'penalty_mode', label: '爽约惩罚方式', type: 'select', options: [['points', '扣贡献点'], ['freeze', '冻结使用']], hint: '重复爽约若勾选累进会切换为另一种惩罚' },
   { key: 'penalty_points', label: '爽约扣贡献点（点）', type: 'num', hint: '默认 10' },

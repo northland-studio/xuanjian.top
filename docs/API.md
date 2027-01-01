@@ -866,7 +866,7 @@
 | `PUT` | `/api/shared/admin/accounts/:id` | `shared.manage` | 修改共享号（`imapPass` 留空不改密码） |
 | `DELETE` | `/api/shared/admin/accounts/:id` | `shared.manage` | 归档共享号（有进行中预约返回 409） |
 | `POST` | `/api/shared/admin/accounts/:id/test` | `shared.manage` | 测试 IMAP 连接（失败 502） |
-| `PUT` | `/api/shared/admin/settings` | `shared.manage` | 更新系统设置（写审计 `shared_settings_update`）；含协议编辑字段 `agreement_version`（≤40 字，空回退 `v1`）与 `agreement_text`（≤30000 字，空 = 内置默认正文；正文支持占位符 `${cancel_free}` `${grace}` `${version}`）；以及 `remind_minutes`（0–120，默认 5，预约开始前提醒分钟数，0 关闭） |
+| `PUT` | `/api/shared/admin/settings` | `shared.manage` | 更新系统设置（写审计 `shared_settings_update`）；含协议编辑字段 `agreement_version`（≤40 字，空回退 `v1`）与 `agreement_text`（≤30000 字，空 = 内置默认正文；正文支持占位符 `${cancel_free}` `${grace}` `${version}`）；以及 `remind_minutes`（0–120，默认 5，预约开始前提醒分钟数，0 关闭）、`end_remind_minutes`（0–120，默认 5，预约结束前「即将下线」提醒分钟数，0 关闭） |
 | `POST` | `/api/shared/admin/bookings/:id/action` | `shared.manage` | 强制操作预约 `{action:'cancel'|'done'|'missed'}` |
 | `PUT` | `/api/shared/admin/credit-events/:id/reverse` | `shared.review` | 撤销爽约处罚（退回贡献点 / 解除冻结） |
 | `PUT` | `/api/shared/admin/incidents/:id` | `shared.review` | 处理事故申报（受理 / 赔付 / 驳回） |

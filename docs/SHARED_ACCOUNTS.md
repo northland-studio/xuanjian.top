@@ -26,6 +26,7 @@
 | `miss_grace_minutes` | `10` | 预约开始后签到宽限（超过判爽约） |
 | `early_checkin_minutes` | `5` | 可提前签到的分钟数 |
 | `remind_minutes` | `5` | 预约开始前多少分钟发「即将开始」通知（站内通知 + WebPush），`0` 关闭 |
+| `end_remind_minutes` | `5` | 预约结束前多少分钟发「即将结束（即将下线）」通知，`0` 关闭 |
 | `waitlist_confirm_minutes` | `10` | 候补被释放后的确认时限 |
 | `penalty_mode` | `points` | 爽约惩罚：`points` 扣贡献点 / `freeze` 冻结使用 |
 | `penalty_points` | `10` | 爽约扣贡献点数 |
@@ -40,6 +41,7 @@
 
 - `sweep()` 每 60 秒执行一次（同时在 server 启动 8 秒后先跑一次），并在管理端概览与用户 `requestCode` 前被调用：
   0. **开始前提醒**：`booked` 且 `start_at` 落在「当前时间 ~ 当前时间 + `remind_minutes`」之间、且 `reminded_at IS NULL` → 写 `reminded_at` 并发一条 `type='system'`、`url='/shared-accounts'` 的通知「共享号预约即将开始」（站内通知；若用户订了 WebPush 则同时推送）。同一预约只提醒一次。
+  0.5. **结束前提醒（即将下线）**：`active` 且 `end_at` 落在「当前时间 ~ 当前时间 + `end_remind_minutes`」之间、且 `end_reminded_at IS NULL` → 写 `end_reminded_at` 并发通知「共享号预约即将结束」，提示保存并下线、到点自动释放给候补。同一预约只提醒一次。
   1. `booked` 且 `start_at` 早于「当前时间 - 签到宽限」→ 判 `missed`，按设置施加惩罚并释放时段、优先触发候补 `offerWaitlistForRange`。
   2. `active` 且 `end_at` 已过 → `done`（`ended_at = end_at`）。
   3. 过期的候补 offer → `expired`，并顺位给下一位（一次只 offer 第一个人）。
@@ -81,6 +83,7 @@
 | 事件 | 标题 | 触发点 |
 |---|---|---|
 | 预约即将开始 | 共享号预约即将开始 | `sweep()`，开始前 `remind_minutes`（默认 5）分钟，`reminded_at` 防重发 |
+| 预约即将结束 | 共享号预约即将结束 | `sweep()`，结束前 `end_remind_minutes`（默认 5）分钟，`end_reminded_at` 防重发 |
 | 候补有位置了 | 共享号候补有位置了 | 释放时段后 `offerWaitlistForRange` |
 | 事故申报已处理 | 共享号事故申报已处理 | `resolveIncident()` |
 
