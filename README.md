@@ -14,7 +14,7 @@ xuanjian.top 2.0 - React 重构版
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square)
 ![SQLite](https://img.shields.io/badge/SQLite-3-003B49?style=flat-square)
 ![Qiniu](https://img.shields.io/badge/Qiniu-Kodo-0080FF?style=flat-square)
-![Version](https://img.shields.io/badge/Version-v2.4.0-blue?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v2.6.0-blue?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)
 
 **在线地址**: https://xuanjian.top
@@ -41,8 +41,9 @@ xuanjian.top 2.0 - React 重构版
 
 - 定位：公会的长期知识库（制度 / 通史档案 / Minecraft 资料 / 项目文档），与日报、决策、贴吧明确区分
 - 无限级分类树 + 文章 + 自动目录（TOC）+ 全文搜索 + 版本历史 + 相关文章 + 内链
-- Tiptap 进阶编辑器：表格、任务清单、代码高亮、图集与粘贴上传、成员/代系卡片
-- 权限沿用现有体系：游客与普通成员只读，管理员（level≥1）可编辑，彻底删除需要超级管理员
+- Tiptap 进阶编辑器：表格、任务清单、代码高亮、图集与粘贴上传、成员/代系/地点卡片
+- 地点卡片：`{{place:12}}` / `{{place:marker:12}}` 读时渲染为 GIS 地点卡（名称、世界·维度、坐标、跳转 GIS），编辑器工具栏按关键词或 ID 插入，风格与成员/代系短代码一致
+- 权限模型：游客只读，`wiki.access` 可进入，`wiki.page.create/edit` 与审核、分类、还原等细粒度权限节点由角色授予
 - 种子数据：《玄剑公会通史0517》真实史料（14 章时期 + 序与跋 + 结语），配图压缩后存七牛
 
 ### 玄剑姬 RAG 问答
@@ -60,10 +61,35 @@ xuanjian.top 2.0 - React 重构版
 
 ### 用户体系
 
-- 三级等级体系：成员（0）/ 管理员（1）/ 超级管理员（2）
+- 单角色权限模型：内置 4 个角色（`guild_member` 成员 / `external` 外会 / `admin` 管理员 / `super_admin` 超管），52 个权限节点按模块登记（`lib/permissions/registry.js`），角色可自定义，权限中心在 `/admin → 权限中心`
+- `is_member` 已由 `member.access` 权限取代；后台入口看 `admin.enter`，超管专属看 `admin.super`
 - QQ 授权登录 + 邮箱绑定（验证码） + 用户名密码登录
 - 自定义 ID（/profile/:id）、昵称、头像、个人主页封面
 - 密码设置 / 修改、邮箱验证码
+- WebPush 订阅：用户开启后接收站内通知，后台 `/admin → WebPush 订阅` 可按账号查看已订阅设备并移除
+
+### GIS 地图工作台
+
+- 网页地图（Leaflet）：方块底图 / 等高线 / 地形阴影 / 城区边界 / 道路 / 地点标记 / 集市地点 / 无数据区，多图层可分别开关，各世界独立视角
+- 对象编辑：绘制道路（线）与城区（面）、标记点、吸附顶点、Ctrl+Z 撤销 / Ctrl+Shift+Z 重做、实时长度与面积统计、几何校验（范围、最短长度、面积、自相交）、草稿本地自动保存与恢复
+- 审核发布流：草稿 → 提交审核 → 发布 / 驳回 / 回滚版本；对象可关联 Wiki 页面（填页面 slug / ID / 链接均可，编辑页与新建表单都支持）
+- Wiki 地点卡片可一键跳转到 GIS 并定位该对象（`/gis/?object=marker:16`）
+
+### 投影仓库
+
+- Litematica 投影（`.litematic`）上传与 3D 预览（lodestone 渲染，浏览器内解析）
+- 分类、标签、搜索、版本历史、截图墙（最多 12 张）、协作者、下载计数
+- 封面：可上传图片、选用截图，或由作者在本机用本机 GPU 渲染快照（文件 >4MB / 最长边 >384 格 / 方块 >15 万时禁用）
+- 无封面时用站内 logo 占位；后台 `/admin → 投影管理` 可查看缺封面清单并一键发文通知作者补图
+
+### 公会共享号预约
+
+- 公会统一购买维护的 Minecraft 正版共享号（微软登录），成员预约时段使用，签到时到 IMAP 邮箱自动领取微软登录验证码
+- 时段网格预约（默认 30 分钟一格、提前 3 天、单次最多连续 4 格），每日免费 5 小时，超出按半小时从贡献点扣费（后台可调）
+- 使用协议在线签署（协议文本与版本号在 `/admin → 共享号管理 → 协议编辑` 可改，占位符 `${cancel_free}` `${grace}` `${version}`），改版本号后需重新签署
+- 签到 / 结束 / 取消 / 爽约惩罚（扣贡献点或冻结使用 N 天，可调，支持撤销与累进）/ 候补队列（释放后优先 offer 10 分钟确认）/ 事故申报与赔付
+- 所有时间一律按**北京时间（UTC+8）**计算与展示（`SHARED_TZ_OFFSET_MINUTES` 可覆盖）
+- 文档：[docs/SHARED_ACCOUNTS.md](docs/SHARED_ACCOUNTS.md)；使用教程：`/wiki/shared-accounts-guide`
 
 ### 贡献点经济
 
@@ -113,6 +139,9 @@ xuanjian.top 2.0 - React 重构版
 | 认证 | JWT + QQ OAuth | 登录与第三方授权 |
 | 进程管理 | PM2 | 生产环境守护 |
 | 反向代理 | Nginx | 站点入口与缓存 |
+| 邮件取码 | imapflow + mailparser | 共享号验证码（腾讯企业邮 IMAP） |
+| 3D 预览 | @mattzh72/lodestone + three.js | 投影文件浏览器内渲染与快照 |
+| 地图 | Leaflet | GIS 工作台与图层绘制 |
 
 ---
 
@@ -134,7 +163,17 @@ xuanjian-guild-website/
 │   ├── banners.js           # 轮播图
 │   ├── admin.js             # 管理接口
 │   ├── oauth.js             # OAuth 2.0
-│   └── notifications.js     # 通知中心
+│   ├── notifications.js     # 通知中心
+│   ├── wiki.js              # Wiki 知识库
+│   ├── gis.js               # GIS 地图对象与地形
+│   ├── projections.js       # 投影仓库（分类 / 版本 / 截图 / 协作者）
+│   ├── shared.js            # 公会共享号预约 / 取码 / 后台管理
+│   ├── permissions.js       # 权限中心（角色 / 成员 / 审计）
+│   └── admin-push.js        # WebPush 订阅后台查看
+├── lib/permissions/         # 权限注册表 / 角色 / 解析 / 中间件
+├── lib/shared-accounts.js   # 共享号核心（预约 / 配额 / 候补 / 惩罚 / IMAP）
+├── lib/wiki.js              # Wiki 渲染与短代码（内链 / 成员 / 代系 / 地点）
+├── lib/gis/                 # GIS 对象 / 地形 / 常量
 ├── middleware/auth.js       # JWT 认证中间件
 ├── lib/qiniu.js             # 七牛云上传凭证（零依赖 HMAC）
 ├── lib/logger.js            # 日志系统（控制台 + 按天滚动文件）
@@ -233,6 +272,10 @@ QINIU_SECRET_KEY=your-secret-key
 QINIU_BUCKET=xuanjian-top
 QINIU_DOMAIN=https://cdn.xuanjian.top
 QINIU_UPLOAD_URL=https://up-as0.qiniup.com
+
+# 共享号（可选）
+SHARED_ACCOUNT_SECRET=           # IMAP 密码加密密钥（缺省回退 RAG_SECRET_KEY / JWT_SECRET）
+SHARED_TZ_OFFSET_MINUTES=480     # 共享号时间偏移，默认 480（北京时间 UTC+8）
 ```
 
 ---
@@ -262,6 +305,12 @@ QINIU_UPLOAD_URL=https://up-as0.qiniup.com
 | /api/announcements/* | 公告（/popup 弹窗公告） |
 | /api/updates/* | 客户端更新源（latest.yml / files / release-notes / android） |
 | /api/oauth/* | OAuth 2.0 授权 |
+| /api/wiki/* | Wiki 页面、分类、修订、审核、`/resolve`（slug/ID 解析） |
+| /api/gis/* | 世界、对象（标记 / 道路 / 城区）、地形、搜索、审核 |
+| /api/projections/* | 投影仓库：列表 / 详情 / 版本 / 截图 / 协作者 / 下载 / 后台统计 |
+| /api/shared/* | 共享号：日历、预约、签到、取码、候补、事故；`/admin/*` 管理 |
+| /api/permissions/* | 权限节点、角色模板、角色管理、成员授权、审计 |
+| /api/admin/push/* | WebPush 订阅账号查看与设备移除 |
 | /api/admin/* | 管理后台 |
 
 ---
@@ -334,6 +383,17 @@ XUANJIAN_REDIRECT_URI=https://nork.xuanjian.top/api/auth/oauth/xuanjian/callback
 ---
 
 ## 更新日志
+
+### v2.6.0（2027-01-02）
+
+- **权限体系重构**：取消 level 等级判定，改为「单角色 + 权限节点」模型；52 个权限节点登记在 `lib/permissions/registry.js`，内置 4 个角色（`guild_member` 8 项 / `external` 3 项 / `admin` 28 项 / `super_admin` 52 项），`is_member` 由 `member.access` 取代，新增 `admin.enter`（后台入口）与 `admin.super`（超管专属）；`/admin → 权限中心` 支持角色模板、成员授权、权限节点总表与变更审计；新增「贡献点调整」面板（支持两位小数、必填理由、写流水与审计）；迁移 `143_permissions_role_unify.js`；文档 `docs/PERMISSIONS.md` 全面重写
+- **GIS 地图工作台**：图层拆分为 方块底图 / 等高线 / 地形阴影 / 无数据区 / 城区 / 道路 / 标记 / 集市地点，可独立开关，修复「无数据区跟着等高线开关走」与「显示全部图层」判断问题；新增顶点吸附、Ctrl+Z 撤销 / 重做、实时长度与面积、几何校验、草稿本地恢复；新增 `GET /api/gis/terrain/missing`
+- **GIS ↔ Wiki 关联**：GIS 对象关联 Wiki 页面改为支持页面 slug / ID / 链接（后端 `resolveWikiRef()`，新增 `GET /api/wiki/resolve`），详情返回 `wiki {id,slug,title,url}`，前端链接改为 `/wiki/<slug>`（修复旧 `/wiki/id/N` 死链）
+- **Wiki 地点卡片**：`{{place:id}}`（支持 `marker:12` / `road:3` / `district:2`）读时渲染为地点卡片，未发布/不存在给降级提示；编辑器工具栏按关键词或地点 ID 插入，交互与成员/代系短代码一致
+- **投影仓库升级**：迁移 `144_projection_warehouse.js`（`projections` 增 slug / cover_url / category_id，新建 `projection_categories / projection_versions / projection_screenshots / projection_collaborators`，68 条历史投影自动生成 slug 与 v1.0 版本）；API 扩到 14 个（分类、详情、版本、截图、协作者、下载、后台统计与缺封面通知）；新增 `/projections/:slug` 详情页、列表页封面卡片与分类筛选、Litematic 浏览器渲染封面快照（过大投影禁用）、后台「投影管理」补图通知；文档 `docs/PROJECTIONS.md`
+- **公会共享号预约系统**：迁移 `145_shared_accounts.js` + `lib/shared-accounts.js` + `routes/shared.js` + `/shared-accounts` 页面 + `/admin → 共享号管理`；时段网格预约、IMAP 自动领取微软登录验证码、在线协议（后台可编辑正文与版本号）、候补队列、爽约惩罚（扣点 / 冻结，可撤销）、事故申报与赔付；时间统一按北京时间（UTC+8）计算；文档 `docs/SHARED_ACCOUNTS.md`，Wiki 教程 `/wiki/shared-accounts-guide`
+- **WebPush 订阅后台**：新增 `routes/admin-push.js` 与 `/admin → WebPush 订阅`，按账号聚合已订阅设备并支持移除单设备
+- **权限补录**：新增权限节点 `shared.access / shared.manage / shared.review`、`projections` 后台入口，已在迁移中为内置角色补齐
 
 ### v2.5.0（2026-10-02）
 
