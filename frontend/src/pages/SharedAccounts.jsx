@@ -152,6 +152,7 @@ export default function SharedAccounts() {
 
   const doBook = async () => {
     if (!slotRange) { showToast('请先在时段表中点选开始时段', 'error'); return; }
+    if (!agreement.signed) { showToast('请先签署《公会共享号使用协议》', 'error'); setShowAgreement(true); return; }
     setBusy('book');
     try {
       const r = await api.post('/api/shared/bookings', {
@@ -404,8 +405,8 @@ export default function SharedAccounts() {
               <div className="sa-book-bar">
                 <div className="sa-book-info">
                   {slotRange
-                    ? <>已选：{dayLabel(slotRange.start)} ~ {hhmm(slotRange.end)}（{slotRange.n} 格，{slotRange.n * (settings.slot_minutes || 30)} 分钟）</>
-                    : <span className="sa-dim">点击一个空闲时段选择开始时间，再选择连续格数</span>}
+                    ? <>已选：{dayLabel(slotRange.start)} ~ {hhmm(slotRange.end)}（{slotRange.n} 格，{slotRange.n * (settings.slot_minutes || 30)} 分钟）{!agreement.signed && <span className="sa-dim"> · 请先签署《公会共享号使用协议》</span>}</>
+                    : <span className="sa-dim">{!agreement.signed ? '请先签署《公会共享号使用协议》，再点选时段预约' : '点击一个空闲时段选择开始时间，再选择连续格数'}</span>}
                 </div>
                 <div className="sa-book-ops">
                   <label className="sa-inline">
@@ -419,7 +420,7 @@ export default function SharedAccounts() {
                       className="sa-input sa-input-num"
                     />
                   </label>
-                  <button className="btn btn-primary" disabled={!slotRange || busy === 'book' || !settings.enabled || !agreement.signed || freeze.frozen} onClick={doBook}>预约</button>
+                  <button className="btn btn-primary" disabled={!slotRange || busy === 'book' || !settings.enabled || freeze.frozen} onClick={doBook}>预约</button>
                   <button className="btn btn-secondary" disabled={!slotRange || busy === 'wait'} onClick={doWaitlist}>加入候补</button>
                 </div>
               </div>
